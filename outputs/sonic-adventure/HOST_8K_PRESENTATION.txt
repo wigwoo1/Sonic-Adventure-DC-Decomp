@@ -1,0 +1,24 @@
+Windows 7680×4320 renderer qualification
+
+The authored Windows renderer created a 7680×4320 swapchain backbuffer and
+completed one DXGI Present at each of two internal render resolutions.
+
+100% scale rendered directly at 7680×4320.
+25% scale rendered at 1920×1080 and composited into the same 7680×4320 area.
+
+For each case, the diagnostic read and hashed all 132,710,400 bytes of the
+actual RGBA8 backbuffer. An independent interpolation calculation checked
+228,494 sampled pixels per case, excluding narrow triangle-edge regions.
+The window returned to its original dimensions, and the four smaller-window
+aspect cases still matched all 229,224 pixels and completed four DXGI Presents.
+No retail assets are needed. The images depict an original test triangle.
+
+Run with the qualified scaled-window build and a fresh output directory.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_8k_window.py --workspace . --build work/sonic-adventure/jp-native-scaled-window-v1 --output work/sonic-adventure/jp-native-8k-window-rerun
+
+The diagnostic writes 640×360 previews sampled from the 8K backbuffers and a
+verification report. The preserved evidence is analysis/host_8k_presentation_verification.json.
+The test verifies the renderer's 8K buffer and presentation submission. Physical
+8K display scanout, sustained 8K game frame rate, and settings integration remain
+unverified. Whole-project completion remains approximately 10%.
