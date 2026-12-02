@@ -1,0 +1,35 @@
+4K and 8K frame timing breakdown
+
+The existing Windows renderer was profiled with render-buffer reuse enabled.
+CPU timing covers the render method and the DXGI Present call separately.
+Direct3D timestamp queries bracket rendering and compositing. Query collection
+is non-blocking during the sample, and GPU spans can include gaps between
+commands. The diagnostic uses an original synthetic triangle.
+
+At 4K output with 50% internal scale, 60 Presents completed in roughly one
+second. Median CPU render submission was 0.225 ms, median GPU command span
+0.189 ms, and median Present call 0.091 ms.
+
+The three 8K profiles completed 18, 21 and 17 Presents in roughly one second
+each, at 120, 240 and 240 FPS targets. The first two used 25% internal scale.
+The third used 50%. Median CPU render submission was 0.189 to 0.240 ms. Median
+GPU command span was 0.310 to 0.356 ms. Median host time inside Present was
+62.6 to 70.2 ms. The longest observed Present was 147 ms. The presentation call
+dominated these samples on this Windows configuration. GPU samples were valid
+and complete for every Present. The 60 Hz simulation remained tied to elapsed
+time and caught up after presentation delays.
+
+The recorded timings cover host calls and renderer commands. Desktop
+composition, driver internals, physical scanout, and gameplay performance
+remain unverified. A next experiment is to measure the documented
+DXGI_PRESENT_DO_NOT_WAIT behavior under this same workload.
+
+Run with the qualified target-pool renderer and saved settings build.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_8k_frame_profile.py --workspace . --build work/sonic-adventure/jp-native-target-pool-v1 --settings-build work/sonic-adventure/jp-host-display-runtime-proof-v1 --output work/sonic-adventure/jp-host-8k-frame-profile-local
+
+The preserved report is analysis/host_8k_frame_profile_verification.json.
+Overall project completion remains approximately 10%.
+
+DXGI presentation flags
+https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/dxgi-present
