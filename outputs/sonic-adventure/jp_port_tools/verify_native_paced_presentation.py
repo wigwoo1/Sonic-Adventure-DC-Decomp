@@ -56,29 +56,42 @@ class TriangleQueue:
         self.release = bind(lib, 'jp_frame_release', I, Q)
         self.live_frames = bind(lib, 'jp_frames_live_count', U)
 
-    def capture(self, step, offset=None, rectangles=()):
-        if offset is None:
-            offset = 8 * math.sin(step * math.pi / 90)
-        if self.reserve(0, 4 + 4 * len(rectangles)) or self.context(0, (U * 4)(0x80000002, 0xe0800000, 0x208000c0, 0)):
-            raise RuntimeError('Could not prepare the preview triangle queue')
+    def record(self, raw):
+        if self.reserve(0, 1 + len(raw) // 32) or self.context(0, (U * 4)(0x80000002, 0xe0800000, 0x208000c0, 0)):
+            raise RuntimeError('Could not prepare the preview geometry queue')
         self.enter()
         try:
             target = self.start()
             if not target:
                 raise RuntimeError('Could not acquire native triangle storage')
-            raw = bytearray()
-            for flags, x, y, color in ((0xe0000000, 10, 49, 0xff68d5ff),
-                                       (0xe0000000, 32, 10, 0xfff9da71),
-                                       (0xf0000000, 54, 49, 0xffaa7aff)):
-                raw.extend(struct.pack('<I5fII', flags, x + offset, y, 1, 0, 0, color, 0))
-            for left, top, right, bottom, color in rectangles:
-                for flag, x, y in ((0xe0000000, left, top), (0xe0000000, right, top),
-                                    (0xe0000000, left, bottom), (0xf0000000, right, bottom)):
-                    raw.extend(struct.pack('<I5fII', flag, x, y, 1, 0, 0, color, 0))
             C.memmove(target, bytes(raw), len(raw))
             self.end(target + len(raw))
         finally:
             self.leave()
+
+    @staticmethod
+    def rectangle_packets(rectangles):
+        raw = bytearray()
+        for left, top, right, bottom, color in rectangles:
+            for flag, x, y in ((0xe0000000, left, top), (0xe0000000, right, top),
+                                (0xe0000000, left, bottom), (0xf0000000, right, bottom)):
+                raw.extend(struct.pack('<I5fII', flag, x, y, 1, 0, 0, color, 0))
+        return raw
+
+    def record_rectangles(self, rectangles):
+        if rectangles:
+            self.record(self.rectangle_packets(rectangles))
+
+    def capture(self, step, offset=None, rectangles=()):
+        if offset is None:
+            offset = 8 * math.sin(step * math.pi / 90)
+        raw = bytearray()
+        for flags, x, y, color in ((0xe0000000, 10, 49, 0xff68d5ff),
+                                   (0xe0000000, 32, 10, 0xfff9da71),
+                                   (0xf0000000, 54, 49, 0xffaa7aff)):
+            raw.extend(struct.pack('<I5fII', flags, x + offset, y, 1, 0, 0, color, 0))
+        raw.extend(self.rectangle_packets(rectangles))
+        self.record(raw)
         frame_id = Q()
         if self.status() or self.submit(C.byref(frame_id)):
             raise RuntimeError('Could not retain a native triangle frame')

@@ -15,7 +15,7 @@ from host_display_panel import SettingsStore
 from host_display_runtime import OutputResizeError
 from host_live_subtitles import LiveSubtitleSelection
 from host_preview_audio_mix import PreviewAudioMixer
-from host_preview_build import preview_libraries
+from host_preview_build import preview_libraries, read_manifest, sha256
 from host_preview_input_map import InputMap, PAD_A, PAD_START, PAD_LEFT, PAD_RIGHT
 from host_subtitles import SubtitleGeometry, SubtitleTrack, read_language_preference, select_subtitle_track
 from host_try_present_runtime import TryPresentRuntime
@@ -199,7 +199,10 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
                 watch=False, motion=False, seconds=None, input_dll=None, input_source=None,
                 audio_dll=None, mute_audio=False, vmu_config=None, subtitle_track=None, subtitle_font=None,
                 voice_ffmpeg=None, present_mode='waitable', interpolate_motion=False,
-                subtitle_library=None, subtitle_language=None, watch_language=False, input_map=None):
+                subtitle_library=None, subtitle_language=None, watch_language=False, input_map=None,
+                catalog_action_build=None):
+    if catalog_action_build is not None:
+        motion = True
     if present_mode not in ('waitable', 'buffered'):
         raise ValueError('Choose waitable or buffered presentation.')
     if input_dll is not None and not motion:
@@ -231,6 +234,14 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
     vmu = VmuRoundTrip.from_config(vmu_config) if vmu_config is not None else None
     vmu_simulation_steps = 0
     renderer, frames, bundle_settings = preview_libraries(build)
+    if catalog_action_build is not None:
+        scene_build = read_manifest(catalog_action_build / 'build_verification.json')
+        frame_path = scene_build.get('frames_DLL')
+        if not isinstance(frame_path, str) or 'simple_sdk' not in scene_build:
+            raise ValueError('Choose a native frame build with catalog action support.')
+        frames = Path(frame_path)
+        if sha256(frames) != scene_build.get('frames_DLL_sha256'):
+            raise ValueError('The catalog action frame library hash does not match its build.')
     if settings_dll is None:
         settings_dll = bundle_settings
     if settings_dll is None:
@@ -279,7 +290,17 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
             live_subtitles = LiveSubtitleSelection(subtitle_library, settings,
                                                     audio=audio_dll is not None, ffmpeg=voice_ffmpeg)
             cleanup.callback(live_subtitles.close)
-        triangle = MovingTriangle(TriangleQueue(source.dll), display) if motion else None
+        if catalog_action_build is not None:
+            from host_catalog_action_preview import catalog_action_scene
+            module = bind(C.WinDLL('kernel32'), 'GetModuleHandleW', P, W.LPCWSTR)
+            if module(frames.name) != source.dll._handle:
+                raise RuntimeError('Start the catalog scene in a fresh preview process.')
+            if not hasattr(source.dll, 'jp_simple_model_catalog_capture'):
+                raise ValueError('The frame build needs native catalog capture support.')
+            frame_queue = cleanup.enter_context(catalog_action_scene(source.dll))
+        else:
+            frame_queue = TriangleQueue(source.dll) if motion else None
+        triangle = MovingTriangle(frame_queue, display) if motion else None
         if triangle is not None:
             cleanup.callback(triangle.close)
         audio = None
@@ -313,7 +334,8 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
             return triangle.acquire(simulation_steps, offset, rectangles, pose_step)
 
         if jobs is not None:
-            exported = display.capture_texture_jobs(frame.value, config, jobs)
+            job_frame = acquire() if catalog_action_build is not None else frame.value
+            exported = display.capture_texture_jobs(job_frame, config, jobs)
             if not exported or any(row['status'] not in ('exported', 'reused') for row in exported):
                 raise RuntimeError(f'Could not export the preview texture job ({exported})')
         if voices is not None:
@@ -401,10 +423,13 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
             audio_summary = voices.finish()
         if voices is not None and watch_language:
             audio_summary['discarded_frames'] = audio.info().discarded
+        identity_stats = display.texture_reader.identity_stats() if display.texture_reader is not None else None
 
     report = dict(presents=presents, simulation_steps=simulation_steps, settings=settings_summary,
                   hd_uploads=hd_uploads, uploaded_texels=uploaded_texels, playable=False,
                   present_mode=present_mode)
+    if identity_stats is not None and identity_stats['hashes']:
+        report['hd_texture_identities'] = identity_stats
     if seconds is not None:
         report.update(elapsed_ns=elapsed_counter * 1_000_000_000 // frequency,
                       presentation_intervals=presentation_intervals)
@@ -414,6 +439,8 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
         if interpolate_motion:
             report.update(interpolated_substep_frames=triangle.interpolated_frames,
                           capture_pose_step=capture_pose_step)
+    if catalog_action_build is not None:
+        report['catalog_action_scene'] = True
     if input_summary is not None:
         report['input'] = input_summary
     if audio_summary is not None:
@@ -457,6 +484,7 @@ if __name__ == '__main__':
     parser.add_argument('--export-jobs', type=Path, help='export the authored texture as a local SUPIR job')
     parser.add_argument('--watch', action='store_true', help='apply display panel saves while the preview runs')
     parser.add_argument('--motion', action='store_true', help='move the authored triangle at a fixed simulation rate')
+    parser.add_argument('--catalog-action-build', type=Path, help='show the authored native catalog hierarchy')
     parser.add_argument('--interpolate-motion', action='store_true',
                         help='interpolate displayed motion between completed simulation ticks')
     parser.add_argument('--present-mode', choices=('waitable', 'buffered'), default='waitable',
@@ -480,8 +508,8 @@ if __name__ == '__main__':
         parser.error('--seconds must be positive')
     if args.capture is not None and ((args.presents is None and args.seconds is None) or args.capture.exists()):
         parser.error('--capture requires a sample limit and a new PNG path')
-    if args.motion and args.export_jobs is not None:
-        parser.error('--export-jobs requires the textured checkerboard preview')
+    if args.motion and args.catalog_action_build is None and args.export_jobs is not None:
+        parser.error('--export-jobs requires a textured preview')
     if args.mute_audio and args.audio_dll is None:
         parser.error('--mute-audio requires --audio-dll')
     has_subtitles = args.subtitle_track is not None or args.subtitle_library is not None
@@ -501,7 +529,8 @@ if __name__ == '__main__':
                              subtitle_library=args.subtitle_library, subtitle_language=args.subtitle_language,
                              watch_language=args.watch_language,
                              voice_ffmpeg=args.voice_ffmpeg, present_mode=args.present_mode,
-                             interpolate_motion=args.interpolate_motion, input_map=args.input_map)
+                             interpolate_motion=args.interpolate_motion, input_map=args.input_map,
+                             catalog_action_build=args.catalog_action_build)
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f'{error}\n')
     print(json.dumps(report, indent=2))

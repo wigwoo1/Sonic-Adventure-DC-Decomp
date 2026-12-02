@@ -2,13 +2,16 @@
 
 import argparse
 import ctypes as C
+import gc
 import json
 from pathlib import Path
 import struct
 from unittest.mock import patch
 
 from build_native_aspect_window import sha
+import hd_texture_catalog
 from hd_texture_catalog import FrameTextures, SURFACE_MASK, TextureCatalog, TextureIdentity
+from host_texture_pool import TexturePool
 from native_texture_test_support import Info, List, Name, Record, Runtime, field
 from verify_native_gpu import png
 import verify_native_texture_quality as fixture
@@ -113,10 +116,22 @@ def verify(workspace, build, output):
                 relocated_frame, relocated_tcw = capture_relocated_frame(runtime, encoded, tsp)
                 try:
                     assert (tcw & SURFACE_MASK) != (relocated_tcw & SURFACE_MASK)
+                    before_lookup = reader.identity_stats()
                     assert reader.identify(relocated_frame, tsp, relocated_tcw) == identity
-                    entries, storage = reader.collect(relocated_frame, reopened, 4 << 20)
+                    assert reader.identity_stats()['hits'] == before_lookup['hits'] + 1
+                    pool = TexturePool(reopened, 2, 4 << 20)
+                    rgba = pool.load(identity)[2]
+                    address_of_bytes = C.pythonapi.PyBytes_AsString
+                    address_of_bytes.argtypes = [C.py_object]
+                    address_of_bytes.restype = P
+                    entries, storage = reader.collect(relocated_frame, pool, 4 << 20)
                     assert len(entries) == len(storage) == 1
                     assert entries[0].surface_word == relocated_tcw & SURFACE_MASK
+                    assert entries[0].rgba == address_of_bytes(rgba)
+                    del rgba
+                    pool.clear()
+                    gc.collect()
+                    assert C.string_at(entries[0].rgba, entries[0].bytes) == pixels
                     region, details, count, replaced = (U * 4)(), fixture.Report(), Q(), U()
                     rc = draw_hd(window, relocated_frame, settings, aw, ah, render, percent, 1,
                                  entries, len(entries), region, C.byref(details), C.byref(count),
@@ -140,6 +155,20 @@ def verify(workspace, build, output):
                     assert reader.identify(frame, tsp, alternate | (1 << 25), palette + palette) == with_palette
                     palette[0] = 0xffffffff
                     assert reader.identify(frame, tsp, alternate, palette) not in (None, with_palette)
+
+                    # Changing bytes at a reused address must miss, and
+                    # returning to the old bytes must recreate the same ID.
+                    source = C.create_string_buffer(encoded, len(encoded))
+                    limited = FrameTextures(Path(proof['DLL']), runtime.dll)
+                    with patch.object(hd_texture_catalog, 'IDENTITY_CACHE_BYTES', len(encoded) + 12):
+                        assert limited.identify_surface(tsp, tcw, source, len(encoded)) == identity
+                        source[0] = bytes([encoded[0] ^ 1])
+                        changed = limited.identify_surface(tsp, tcw, source, len(encoded))
+                        assert changed is not None and changed != identity
+                        assert limited.identity_stats()['entries'] == 1
+                        source[0] = encoded[:1]
+                        assert limited.identify_surface(tsp, tcw, source, len(encoded)) == identity
+                        assert limited.identity_stats()['hashes'] == 3
                 finally:
                     assert bind(runtime.dll, 'jp_frame_release', I, Q)(relocated_frame) == 0
 
@@ -154,7 +183,10 @@ def verify(workspace, build, output):
                               relocated_surface_word=relocated_tcw & SURFACE_MASK,
                               catalog_sha256=sha(stored), preview_sha256=sha(preview),
                               pixels_checked=width * height, replacement_uploads=1,
-                              palette_identity_checked=True, corruption_detected=True)
+                              palette_identity_checked=True, corruption_detected=True,
+                              encoded_identity_cache=reader.identity_stats(),
+                              byte_budget_eviction_verified=True,
+                              borrowed_rgba_survived_pool_release=True)
             return original(window, frame, settings, aw, ah, render, percent, rect, report, uploaded, failure)
 
         return probe

@@ -246,6 +246,53 @@ per 60 Hz simulation tick while a sound is active and reports overlapping and
 dropped frames. During a live language change, Windows may finish audio already
 handed to its device. The next mix keeps any remaining part of the reset effect.
 
+To launch the authored parent-and-child scene, add --catalog-action-build
+and the path to a local frame build with native catalog capture support,
+such as work/sonic-adventure/jp-native-simple-catalog-capture-v2. Leave
+the existing --build renderer, --settings-dll, --settings and --catalog
+arguments in place. This option enables motion automatically. Use the
+regular input, audio, subtitle and interpolation options with this scene.
+Start it in a fresh preview process so Windows loads the matching frame DLL.
+
+The scene passed remapped input, caption pixels and exact muted mixed-audio
+checks at the 60, 120 and 240 FPS targets. A separate sample accepted three
+8K output frames at 25% internal render resolution. See
+analysis/host_catalog_action_preview_verification.json for the results.
+
+The animated scene uses the authored checkerboard texture at 100%, 75%,
+50% and 25%. With Texture Off, both meshes use their purple material
+color and the GPU skips texture uploads and sampling. Add --export-jobs
+to the catalog scene command to export its texture for the local SUPIR
+workflow. Install the replacement into the regular --catalog directory
+and enable HD textures in the settings panel.
+
+The verification uses a known synthetic replacement to compare pixels.
+It covers the original texture, missing-HD fallback, HD rendering and
+a live switch from HD to Texture Off. See
+analysis/host_catalog_action_texture_verification.json.
+
+The exported checkerboard also ran through the local ComfyUI-SUPIR
+batch workflow at a 128-pixel working size with 12 restoration steps.
+The 16 × 16 result kept the dominant source color at 254 of 256 pixels.
+The Windows renderer used the reviewed replacement on the animated
+meshes and continued to show the original and Texture Off modes.
+A batch rerun reused the verified result.
+
+After reviewing the local result, run verify_host_catalog_supir.py with the
+renderer build, scene build, settings DLL, exported jobs, SUPIR result,
+approved review and a new output directory to repeat the rendering checks.
+See analysis/host_catalog_action_supir_verification.json. This measurement
+applies to the authored checkerboard fixture.
+
+Animated HD frames reuse texture identities across retained frame IDs.
+The cache compares the full encoded bytes, active palette and layout before
+reusing a SHA-256 identity. It holds at most 64 identities and 8 MiB of
+encoded payload and metadata. The synchronous GPU upload borrows the
+already validated RGBA bytes, so each frame avoids making a second Python
+pixel buffer. Settings reloads still recheck the installed replacement.
+Preview reports include the number of identity hashes and cache hits when
+the HD catalog is used. See analysis/host_hd_texture_identity_cache_verification.json.
+
 VMU widget from the preview
 
 Use the input-enabled preview and add --vmu-config with a local JSON file.

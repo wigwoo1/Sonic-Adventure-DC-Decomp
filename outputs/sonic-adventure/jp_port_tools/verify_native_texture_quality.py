@@ -71,7 +71,8 @@ def checkerboard_frame(frames):
         runtime.param(record)
         assert runtime.status() == 0 and record
         tcw = Record.from_address(record).texparambuffer
-        assert runtime.select(C.byref(List(names, 1))) == 1
+        listing = List(names, 1)
+        assert runtime.select(C.byref(listing)) == 1
 
         assert bind(lib, 'jp_queue_reserve', I, U, U)(0, 4) == 0
         assert bind(lib, 'jp_queue_set_context', I, U, P)(0, (U * 4)(

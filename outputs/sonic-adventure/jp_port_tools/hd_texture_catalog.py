@@ -1,6 +1,7 @@
 """Local content-addressed storage for authored-renderer RGBA8 replacements."""
 
 import ctypes as C
+from collections import OrderedDict
 from dataclasses import dataclass
 import hashlib
 import os
@@ -16,6 +17,8 @@ from verify_native_texels import Level
 HEADER = struct.Struct('<8sII32s')
 MAGIC = b'HDRGBA1\0'
 SURFACE_MASK = 0x1fffff
+IDENTITY_CACHE_ENTRIES = 64
+IDENTITY_CACHE_BYTES = 8 << 20
 
 
 @dataclass(frozen=True)
@@ -117,6 +120,14 @@ class FrameTextures:
                             C.c_uint64, C.c_uint32, C.POINTER(C.c_size_t))
         self.describe = bind(self.decoder.dll, 'jp_texel_describe', C.c_int,
                              C.c_uint32, C.c_uint32, C.c_uint, C.c_uint, C.POINTER(Level))
+        self.identities = OrderedDict()
+        self.identity_payload_bytes = 0
+        self.identity_hits = 0
+        self.identity_hashes = 0
+
+    def identity_stats(self):
+        return dict(hits=self.identity_hits, hashes=self.identity_hashes, entries=len(self.identities),
+                    payload_bytes=self.identity_payload_bytes)
 
     def identify(self, frame, tsp, tcw, palette=(), stride=0):
         source_size = C.c_size_t()
@@ -144,11 +155,31 @@ class FrameTextures:
             layout &= 0xf8000000
         colors = palette[palette_start:palette_start + palette_count]
         source_stride = stride if not palette_count and (tcw & 0x06000000) == 0x06000000 else 0
+        metadata = struct.pack('<III', tsp & 63, layout, source_stride) + struct.pack(
+            '<' + 'I' * len(colors), *colors)
+        encoded = C.string_at(source, level.required_source_bytes)
+        # Compare the complete encoding and palette. A surface address can be
+        # reused or show changed content even while the preview remains open.
+        key = metadata, encoded
+        known = self.identities.get(key)
+        if known is not None:
+            self.identity_hits += 1
+            self.identities.move_to_end(key)
+            return known
+        self.identity_hashes += 1
         fingerprint = hashlib.sha256(b'host-scene-texture-v1\0')
-        fingerprint.update(struct.pack('<III', tsp & 63, layout, source_stride))
-        fingerprint.update(struct.pack('<' + 'I' * len(colors), *colors))
-        fingerprint.update(C.string_at(source, level.required_source_bytes))
-        return TextureIdentity(fingerprint.hexdigest(), level.width, level.height)
+        fingerprint.update(metadata)
+        fingerprint.update(encoded)
+        identity = TextureIdentity(fingerprint.hexdigest(), level.width, level.height)
+        charge = len(metadata) + len(encoded)
+        if charge <= IDENTITY_CACHE_BYTES:
+            while (len(self.identities) >= IDENTITY_CACHE_ENTRIES or
+                   charge > IDENTITY_CACHE_BYTES - self.identity_payload_bytes):
+                (old_metadata, old_encoded), _ = self.identities.popitem(last=False)
+                self.identity_payload_bytes -= len(old_metadata) + len(old_encoded)
+            self.identities[key] = identity
+            self.identity_payload_bytes += charge
+        return identity
 
     def references(self, frame, budget):
         if budget < 0:
@@ -192,7 +223,10 @@ class FrameTextures:
                 payload = catalog.load(identity, budget)
                 if payload is not None:
                     width, height, rgba = payload
-                    pixels = C.create_string_buffer(rgba, len(rgba))
+                    # The renderer reads a const pointer synchronously. Keep
+                    # the original immutable bytes pinned instead of copying
+                    # each cached HD payload for every new frame.
+                    pixels = C.c_char_p(rgba)
                     buffers.append(pixels)
                     entries.append(Replacement(word, width, height, C.cast(pixels, C.c_void_p), len(rgba)))
                     budget -= len(rgba)

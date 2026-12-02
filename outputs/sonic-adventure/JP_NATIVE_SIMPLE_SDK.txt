@@ -82,6 +82,23 @@ released. The verifier compares the output pixels and the expected
 transformed vertices, with textures disabled throughout.
 See analysis/jp_native_simple_catalog_pacing_verification.json.
 
+Add --capture-keyframes to exercise a synthetic native position track.
+The timing test runs for two seconds at each presentation target and
+crosses the 96-frame motion loop. It compares 23 exact, fractional and
+wrapped samples to independently calculated vertex positions. Passing
+the unwrapped endpoint to the SDK produces an empty frame. The source
+node stays intact throughout the test. See
+analysis/jp_native_simple_catalog_keyframes_verification.json.
+
+Use --capture-hierarchy instead of --capture-keyframes to exercise a
+two-node action with independent position and rotation tracks. The
+verifier compares both nodes' projected X and Y coordinates against
+linear interpolation and parent-child transform composition. It also
+checks the first wrapped pose from the simulation callback so DXGI
+backpressure cannot hide the loop transition. The synthetic scene
+presents both meshes at each frame-rate target. Evidence is in
+analysis/jp_native_simple_catalog_hierarchy_verification.json.
+
 Use of the optional values to alter shading remains open.
 See analysis/jp_native_simple_sdk_catalog_verification.json for the initial
 catalog evidence and analysis/jp_native_simple_optional_arrays_verification.json

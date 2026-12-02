@@ -25,6 +25,9 @@ def main():
     ap.add_argument('--capture-renderer',type=Path,help='exercise scoped capture and present the retained frame')
     ap.add_argument('--capture-output',type=Path,help='new directory for the scoped capture screenshot')
     ap.add_argument('--capture-settings-dll',type=Path,help='also verify fixed-step catalog presentation')
+    track=ap.add_mutually_exclusive_group()
+    track.add_argument('--capture-keyframes',action='store_true',help='sample a native position track in the pacing check')
+    track.add_argument('--capture-hierarchy',action='store_true',help='sample parent and child translation and rotation')
     a=ap.parse_args()
     if a.owner_records and not a.catalog:
         ap.error('--owner-records requires --catalog')
@@ -32,6 +35,8 @@ def main():
         ap.error('--capture-renderer and --capture-output must be used together with --catalog')
     if a.capture_settings_dll and not a.capture_renderer:
         ap.error('--capture-settings-dll requires the capture renderer and output')
+    if (a.capture_keyframes or a.capture_hierarchy) and not a.capture_settings_dll:
+        ap.error('The native motion options require --capture-settings-dll')
     b=json.loads((a.build/'build_verification.json').read_bytes())
     assert digest(b['frames_DLL'])==b['frames_DLL_sha256']
     f=c.CDLL(b['frames_DLL'])
@@ -346,7 +351,8 @@ def main():
             from verify_native_simple_catalog_pacing import verify_pacing
             report['fixed_step_capture']=verify_pacing(f,owner_catalog,owner_count,catalog_scratch,act,
                                                        a.capture_renderer.resolve(),a.capture_settings_dll.resolve(),
-                                                       a.capture_output.resolve()/'pacing')
+                                                       a.capture_output.resolve()/'pacing',keyed=a.capture_keyframes,
+                                                       hierarchy=a.capture_hierarchy)
         json.dump(report,out,indent=2)
         out.write('\n')
     print(len(cases),'Simple SDK scope and action packet cases passed',flush=True)
