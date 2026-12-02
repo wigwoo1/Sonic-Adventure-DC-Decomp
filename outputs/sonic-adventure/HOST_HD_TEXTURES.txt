@@ -1,0 +1,28 @@
+Optional HD texture replacements
+
+The authored renderer accepts local RGBA8 replacements for surfaces in a
+retained frame. A replacement must match the original surface's aspect ratio
+and be at least as large. The caller supplies a sorted list keyed by the
+surface IDs for that frame. Unmatched surfaces use their original data. The
+original textures remain available when the HD toggle is disabled.
+
+The percentage applies to whichever source was selected. The renderer
+generates an RGBA8 mip chain when the original surface uses mips. Texture Off
+takes precedence and uses vertex and material colors. It makes no texture upload.
+
+Clang 22.1.3 built the Windows renderer with warnings treated as errors. Five
+DXGI Presents matched the expected pixels for the original, unmatched, HD at
+100%, HD at 50%, and Texture Off cases. A synthetic 16×16 replacement uploaded
+341 texels at 100%, including mips, and 85 texels at 50%. Three invalid inputs
+were rejected. The five original quality presets passed again, with 184,320
+pixels checked. The replacement input was an original two-color stripe.
+
+Run with the qualified texture-quality renderer and fresh output paths.
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_hd_textures.py --workspace . --baseline work/sonic-adventure/jp-native-texture-quality-v1 --output work/sonic-adventure/jp-native-hd-textures-local
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_hd_textures.py --workspace . --build work/sonic-adventure/jp-native-hd-textures-local --output work/sonic-adventure/jp-native-hd-textures-proof-local
+
+The verifier writes a GPU backbuffer PNG and a verification report. The sampled
+frame IDs are transient. A local replacement catalog, loading persistent assets,
+and SUPIR generation remain unfinished, as does integration with gameplay.
+Overall project completion remains approximately 10%.
