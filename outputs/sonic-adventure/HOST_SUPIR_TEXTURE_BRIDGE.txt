@@ -1,0 +1,40 @@
+Local SUPIR texture workflow
+
+The bridge exports a texture from a retained native frame to an RGBA8 PNG
+and a small job record. The job keeps the stable texture identity, source PNG
+checksum, and requested integer upscale factor. The runner stages a separate
+RGB input for the upstream SUPIR command. The importer checks the size and
+restores opacity from the original alpha channel before installing the result
+into the local HD catalog. The original PNG and encoded source stay intact.
+
+The supported upstream command is test.py at revision
+bda91af2000042f8bedfec8897d92917e67c1d88. The runner verifies its SHA-256,
+uses the local SUPIR Python environment, and writes a model run report after
+checking the expected output. The source and model checkpoints are separate
+upstream dependencies. The local bridge requires Pillow. Upstream documents
+non-commercial terms and its own checkpoint setup.
+
+Use a job created by export_frame_texture and a configured checkout. These
+commands use separate input, run output, and replacement catalog directories.
+
+python -B outputs/sonic-adventure/jp_port_tools/supir_texture_bridge.py run --job $job --checkout $supirCheckout --python $supirPython --result $supirOutput
+python -B outputs/sonic-adventure/jp_port_tools/supir_texture_bridge.py import --job $job --png (Join-Path $supirOutput 'output/texture_0.png') --catalog $hdCatalog
+
+Verification used Python 3.14 with Pillow 13.0.0 and the qualified Windows HD
+renderer. It verified native PNG export, the pinned CLI arguments, alpha
+preservation, rejection of the wrong output dimensions, and a GPU Present of
+an imported synthetic replacement. Genuine SUPIR inference is unverified.
+The available GPU has 8 GB dedicated VRAM, below the 12 GB diffusion figure
+in upstream's low-memory example. No model checkpoint or image was published.
+
+To repeat the bridge test, use Pillow in the test Python environment, the
+qualified HD renderer, and a local copy of the pinned upstream test.py.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_supir_texture_bridge.py --workspace . --build work/sonic-adventure/jp-native-hd-textures-v1 --supir-reference $supirCheckout --output work/sonic-adventure/jp-native-supir-bridge-local
+
+The test writes its GPU preview under native-render-proof. The preserved
+report is analysis/host_supir_texture_bridge_verification.json. Whole-project
+completion remains approximately 10%.
+
+Upstream reference
+https://github.com/Fanghua-Yu/SUPIR/tree/bda91af2000042f8bedfec8897d92917e67c1d88
