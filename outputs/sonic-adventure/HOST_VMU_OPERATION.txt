@@ -1,0 +1,36 @@
+Staged multi-block operations for the Windows VMU store
+
+An owner can now begin, commit or abort one explicit operation per attached
+card. During the operation, the existing block reader sees staged writes
+and the existing block writer updates the staged image. The file and the
+whole-card checkpoint reader expose the last committed image until commit
+succeeds. Ordinary block writes outside an operation still persist immediately.
+
+Commit uses the qualified whole-card replacement. A sharing failure leaves
+the committed card intact and retains the staged bytes for retry after the
+owner clears the error. Abort is available even with a sticky error.
+Closing a card or shutting down discards any uncommitted operation. Each
+card stages independently under its existing exclusive writer lock.
+
+The compiler accepted the Windows build with warnings treated as errors.
+Thirty new assertions passed. They checked staged reads across three
+independent blocks, exact committed bytes, two-card isolation, invalid
+operations, the existing immediate write path, abort, discard on close
+and shutdown, and a real Windows sharing failure and retry. A synthetic
+second process was terminated after staging two blocks. The next owner
+read the previous complete image and acquired the released lock. The
+existing 33-assertion checkpoint test also passed on the new DLL.
+
+This is the storage boundary used by the VMU filesystem adapter. The
+filesystem and game still need to bracket the correct operations and
+report success only after commit. The test did not use user saves, run
+the Chao minigame or exercise an in-game handoff. Overall project estimate
+remains approximately 10%.
+
+Run from the workspace with the previously qualified checkpoint build.
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_vmu_operation.py --workspace . --baseline work/sonic-adventure/jp-native-vmu-checkpoint-v1 --output work/sonic-adventure/jp-native-vmu-operation-local
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_vmu_operation.py --workspace . --build work/sonic-adventure/jp-native-vmu-operation-local --output work/sonic-adventure/jp-native-vmu-operation-proof-local
+
+Test details and hashes are in analysis/host_vmu_operation_verification.json.
+The DLL and synthetic card data remain local.
