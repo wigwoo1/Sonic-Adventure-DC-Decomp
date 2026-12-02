@@ -1,0 +1,30 @@
+Paced 4K and 8K display with render-buffer reuse
+
+The Windows display coordinator can hold scratch color and depth buffers
+through live settings reloads. The pool uses an explicit byte budget. Closing
+the display session releases its cached buffers, and resizing only replaces
+them when the internal render dimensions change.
+
+The test applied four saved profiles to one window. 4K output at 50% and 8K
+output at 25% both rendered internally at 1920×1080. The 8K switch reused the
+same color and depth pair. The later 8K switch to 50% render scale created one
+new pair at 3840×2160, and subsequent frames reused it. Changing FPS targets
+preserved the partial simulation step. All measured simulation counts matched
+the elapsed clock at 60 Hz, including when presentation intervals coalesced.
+
+The 4K 60 FPS test completed 59 of 60 due Presents. The three roughly one-second
+8K tests completed 18, 18 and 16 Presents at targets of 120, 240 and 240 FPS,
+respectively. These measurements show that buffer reuse alone still leaves a
+substantial 8K presentation cost on this machine. The 8K backbuffer matched
+the archived 25% render-scale output by SHA-256. The aspect tests also passed.
+These are original synthetic scenes. Physical 8K scanout and sustained gameplay
+performance remain unverified.
+
+Run with the qualified target-pool renderer and saved display settings build.
+Choose a fresh output folder in the workspace.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_target_display_runtime.py --workspace . --build work/sonic-adventure/jp-native-target-pool-v1 --settings-build work/sonic-adventure/jp-host-display-runtime-proof-v1 --output work/sonic-adventure/jp-host-target-display-local
+
+The verifier writes an 8K backbuffer preview and a detailed report. Preserved
+evidence is analysis/host_target_display_runtime_verification.json. The overall
+project estimate remains approximately 10%.
