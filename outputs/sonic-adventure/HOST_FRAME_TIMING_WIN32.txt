@@ -1,0 +1,29 @@
+Windows event-loop timing
+
+The adapter drives the fixed-step host scheduler with QueryPerformanceCounter.
+It retains fractional time across counter samples and waits for the next
+simulation or presentation deadline with a Windows timer. A queued message
+returns control to the caller for dispatch. WM_QUIT stays in the queue.
+
+Call the timing adapter on the window thread. On a batch, process the reported
+simulation steps before attempting a presentation. After a pause or suspension,
+explicitly rebase the counter to discard paused wall time while preserving the
+simulation phase. The caller can also rebase after an elapsed interval above
+the scheduler's 32-bit nanosecond limit, approximately 4.29 seconds.
+
+Compile and run from the workspace in PowerShell with Clang and LLD on PATH.
+
+clang -std=c17 -O2 -Wall -Wextra -Werror -fuse-ld=lld '-Wl,user32.lib' outputs/sonic-adventure/native/host_frame_timing.c outputs/sonic-adventure/native/host_frame_timing_win32.c outputs/sonic-adventure/native/test_host_frame_timing_win32.c -o "$env:TEMP/test_host_frame_timing_win32.exe"
+& "$env:TEMP/test_host_frame_timing_win32.exe"
+
+Verified with Clang 22.1.3. The Windows diagnostic recorded 30 simulation steps
+at each target over a 0.5-second interval. It returned 30, 60 and 120 distinct
+presentation batches at the 60, 120 and 240 FPS targets, respectively. The test
+also verifies long-gap detection and recovery, phase retention, handle teardown
+and propagation of WM_QUIT. The independent 30,000-sample timing suite passed.
+The diagnostic counts scheduling opportunities. Renderer presentation, display
+refresh behaviour and gameplay speed still require runtime verification.
+
+Windows API references
+https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw
+https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjectsex
