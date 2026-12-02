@@ -1,4 +1,4 @@
-/* Host storage adapter for asynchronous VMU data and executable writes. */
+/* Host storage adapter for asynchronous VMU writes and handoff readback. */
 #include <sg_xpt.h>
 #include <shinobi.h>
 #include <string.h>
@@ -6,7 +6,7 @@
 #include "jp_native_vmu_transfer.h"
 #include "jp_native_vmu_handoff_internal.h"
 
-enum { VMU_FILENAME_BYTES = 12 };
+enum { VMU_FILENAME_BYTES = 12, VMU_READBACK_MAX_BLOCKS = 200 };
 
 struct transfer_request {
     const void *executable;
@@ -17,6 +17,8 @@ struct transfer_request {
 };
 
 static struct transfer_request transfers[VMSFS_DRIVES];
+static void *readback_destination;
+static _Alignas(32) unsigned char readback_stage[VMU_READBACK_MAX_BLOCKS * JP_VMU_BLOCK_BYTES];
 
 static int valid_name(const char *name)
 {
@@ -81,6 +83,42 @@ Sint32 jp_vmu_handoff_export(const wchar_t *window_exe, Uint32 flags,
     if (status != BUD_ERR_OK)
         jp_vmu_handoff_export_result(status);
     return status;
+}
+
+Sint32 jp_vmu_handoff_readback(const char *name, void *destination, Uint32 blocks)
+{
+    if (!valid_name(name) || !destination || !blocks || blocks > VMU_READBACK_MAX_BLOCKS)
+        return BUD_ERR_INVALID_PARAM;
+    const int prepared = jp_vmu_handoff_prepare_readback();
+    if (prepared)
+        return prepared == JP_VMU_BUSY ? (Sint32)BUD_ERR_BUSY : (Sint32)BUD_ERR_ACCESS_DENIED;
+    readback_destination = destination;
+    const Sint32 result = buLoadFile(0, name, readback_stage, blocks);
+    if (result != BUD_ERR_OK) {
+        readback_destination = NULL;
+        jp_vmu_handoff_readback_result(result);
+    }
+    return result;
+}
+
+Sint32 jp_vmu_load_file_operation(Sint32 drive, const char *name, void *destination, Uint32 blocks)
+{
+    if (drive || destination != readback_stage)
+        return vmsfs_load_file(drive, name, destination, blocks);
+
+    const Sint32 size = vmsfs_fgetsize(drive, name);
+    Sint32 result = size;
+    if (size >= 0) {
+        if ((Uint32)size != blocks)
+            result = BUD_ERR_INVALID_PARAM;
+        else
+            result = vmsfs_load_file(drive, name, readback_stage, blocks);
+    }
+    if (result == BUD_ERR_OK)
+        memcpy(readback_destination, readback_stage, (size_t)blocks * JP_VMU_BLOCK_BYTES);
+    readback_destination = NULL;
+    jp_vmu_handoff_readback_result(result);
+    return result;
 }
 
 static Sint32 begin_save(Sint32 drive)

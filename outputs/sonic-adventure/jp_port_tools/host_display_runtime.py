@@ -28,6 +28,7 @@ class DisplayRuntime:
         self.window = window
         self.store = store
         self.catalog = catalog
+        self.texture_reader_inputs = renderer, frames
         self.textures = FrameTextures(renderer, frames) if catalog is not None else None
         self.catalog_cache = None
         video = C.CDLL(str(renderer))
@@ -103,7 +104,7 @@ class DisplayRuntime:
         enabled = bool(settings.hd_textures and settings.texture_percent and self.catalog is not None)
         entries = None
         if enabled:
-            palette = tuple(C.cast(config.palette, C.POINTER(U))[:config.palette_entries]) if config.palette else ()
+            palette = self.texture_palette(config)
             key = frame, config.budget, palette, config.stride_pixels
             if self.catalog_cache is None or self.catalog_cache[0] != key:
                 self.catalog_cache = key, self.textures.collect(
@@ -118,6 +119,19 @@ class DisplayRuntime:
         if code != 0:
             raise RuntimeError(f'Display rendering failed ({code}, {failure.hresult:#x})')
         return Presentation(tuple(region), report, uploads.value, replacements.value)
+
+    @staticmethod
+    def texture_palette(config):
+        return tuple(C.cast(config.palette, C.POINTER(U))[:config.palette_entries]) if config.palette else ()
+
+    def capture_texture_jobs(self, frame, config, jobs, scale=2):
+        """Export texture jobs explicitly while the caller still owns the frame."""
+        from supir_texture_bridge import export_frame_jobs
+
+        if self.textures is None:
+            self.textures = FrameTextures(*self.texture_reader_inputs)
+        return export_frame_jobs(self.textures, frame, config.budget, jobs, scale,
+                                 self.texture_palette(config), config.stride_pixels)
 
     def step(self, advance_simulation, acquire_frame, config):
         """Invoke simulation before a due Present. Return None on window close."""

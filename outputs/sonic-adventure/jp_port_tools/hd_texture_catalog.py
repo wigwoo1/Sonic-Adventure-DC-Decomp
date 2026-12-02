@@ -101,12 +101,15 @@ class FrameTextures:
                              C.c_uint32, C.c_uint32, C.c_uint, C.c_uint, C.POINTER(Level))
 
     def identify(self, frame, tsp, tcw, palette=(), stride=0):
+        source_size = C.c_size_t()
+        source = self.surface(frame, tcw & SURFACE_MASK, C.byref(source_size))
+        return self.identify_surface(tsp, tcw, source, source_size.value, palette, stride)
+
+    def identify_surface(self, tsp, tcw, source, source_size, palette=(), stride=0):
         level = Level()
         if self.describe(tsp, tcw, 0, stride, C.byref(level)) != 0:
             return None
-        source_size = C.c_size_t()
-        source = self.surface(frame, tcw & SURFACE_MASK, C.byref(source_size))
-        if not source or source_size.value < level.required_source_bytes:
+        if not source or source_size < level.required_source_bytes:
             return None
 
         layout = tcw & ~SURFACE_MASK
@@ -129,15 +132,13 @@ class FrameTextures:
         fingerprint.update(C.string_at(source, level.required_source_bytes))
         return TextureIdentity(fingerprint.hexdigest(), level.width, level.height)
 
-    def collect(self, frame, catalog, budget, palette=(), stride=0):
+    def references(self, frame, budget):
         if budget < 0:
-            raise ValueError('The HD replacement budget must be nonnegative')
+            raise ValueError('The frame inspection budget must be nonnegative')
         plan, failure = C.c_void_p(), Failure()
         if self.decoder.frame(frame, budget, C.byref(plan), C.byref(failure)) != 0:
             raise ValueError(f'Cannot inspect the retained frame packet list ({failure.code})')
-        identities = {}
-        ambiguous = set()
-        identified = {}
+        references = {}
         try:
             owned = Plan.from_address(plan.value)
             for i in range(owned.batch_count):
@@ -145,16 +146,19 @@ class FrameTextures:
                 if not batch.triangle_count or not batch.header[0] & 8:
                     continue
                 tsp, tcw = batch.header[2:4]
-                tag = (tsp & 63, tcw)
-                if tag not in identified:
-                    identified[tag] = self.identify(frame, tsp, tcw, palette, stride)
-                word, identity = tcw & SURFACE_MASK, identified[tag]
-                if word in identities and identities[word] != identity:
-                    ambiguous.add(word)
-                identities[word] = identity
+                references.setdefault((tsp & 63, tcw), (tsp, tcw))
         finally:
             self.decoder.destroy(plan)
+        return tuple(references.values())
 
+    def collect(self, frame, catalog, budget, palette=(), stride=0):
+        identities = {}
+        ambiguous = set()
+        for tsp, tcw in self.references(frame, budget):
+            word, identity = tcw & SURFACE_MASK, self.identify(frame, tsp, tcw, palette, stride)
+            if word in identities and identities[word] != identity:
+                ambiguous.add(word)
+            identities[word] = identity
         entries = []
         buffers = []
         for word, identity in sorted(identities.items()):

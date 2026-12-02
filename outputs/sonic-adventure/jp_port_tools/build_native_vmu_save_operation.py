@@ -42,8 +42,10 @@ def build(workspace, upstream, baseline, operations, output):
                       b' Uint32, BUS_TIME *, Sint32);\n'
                       b'Sint32 jp_vmu_save_exec_operation(Sint32, const char *, const void *,'
                       b' Uint32, BUS_TIME *, Sint32);\n'
+                      b'Sint32 jp_vmu_load_file_operation(Sint32, const char *, void *, Uint32);\n'
                       b'Sint32 jp_vmu_rewrite_exec_operation(Sint32, const char *, const void *, Uint32, Uint32);\n')
-            for sdk, adapter_call in ((b'vmsfs_save_file', b'jp_vmu_save_file_operation'),
+            for sdk, adapter_call in ((b'vmsfs_load_file', b'jp_vmu_load_file_operation'),
+                                      (b'vmsfs_save_file', b'jp_vmu_save_file_operation'),
                                       (b'vmsfs_save_exec_file', b'jp_vmu_save_exec_operation'),
                                       (b'vmsfs_rewrite_exec_file', b'jp_vmu_rewrite_exec_operation')):
                 call = b'err = ' + sdk + b'('
@@ -69,6 +71,7 @@ def build(workspace, upstream, baseline, operations, output):
     assert len(store) == 1
     assert sha(workspace / link[store[0]]) == proof['store_object_sha256']
     link[store[0]:store[0]+1] = [str(operation_obj), str(adapter_obj), str(handoff_obj)]
+    link.append('-luser32')
     commands.append(link)
 
     for index, command in enumerate(commands):

@@ -11,6 +11,7 @@
 #include <evmu/hw/evmu_gamepad.h>
 #include <evmu/hw/evmu_isa.h>
 #include <evmu/hw/evmu_lcd.h>
+#include <evmu/hw/evmu_pic.h>
 #include <evmu/hw/evmu_ram.h>
 #include <evmu/hw/evmu_rom.h>
 #include <evmu/hw/evmu_sfr.h>
@@ -25,6 +26,9 @@
 enum { READ_GATE = 0x300, WRITE_GATE = 0x310, BOOT = 0x400, POLL = 0x440, WRITE = 0x480, PAGE = 0x500,
        STATUS_BYTE = 0x31, PENDING = 0x7f, FIRST_SAVED = 0x35 };
 static const uint8_t vector[] = {JMP(BOOT)};
+/* A button can already be held when the firmware hands the CPU to the
+ * guest. Return to the interrupted startup code and poll buttons there. */
+static const uint8_t p3_handler[] = {MOVE(EVMU_ADDRESS_SFR_P3INT, 0), EVMU_OPCODE_RETI};
 /* The firmware dispatcher resumes at the fixed return addresses. */
 static const uint8_t read_gate[] = {BIOS_GATE(EVMU_BIOS_SUBROUTINE_FM_PRD_EX)};
 static const uint8_t read_return[] = {JMP(POLL)};
@@ -71,6 +75,7 @@ static int seed_fixture(EvmuDevice *device)
     const EvmuVms header = {.vmuDesc = "Save lamp", .dcDesc = "Authored VMU save diagnostic",
                             .creatorApp = "Guest Save"};
     memcpy(file, vector, sizeof vector);
+    memcpy(file + EVMU_ISR_ADDR_P3, p3_handler, sizeof p3_handler);
     memcpy(file + READ_GATE, read_gate, sizeof read_gate);
     memcpy(file + 0x125, read_return, sizeof read_return);
     memcpy(file + WRITE_GATE, write_gate, sizeof write_gate);
@@ -98,7 +103,8 @@ static int fixture_code(EvmuFlash *flash)
         const uint8_t *code;
         size_t bytes;
     } chunks[] = {
-        {0, vector, sizeof vector}, {WRITE_GATE, write_gate, sizeof write_gate},
+        {0, vector, sizeof vector}, {EVMU_ISR_ADDR_P3, p3_handler, sizeof p3_handler},
+        {WRITE_GATE, write_gate, sizeof write_gate},
         {0x105, write_return, sizeof write_return}, {READ_GATE, read_gate, sizeof read_gate},
         {0x125, read_return, sizeof read_return}, {BOOT, boot, sizeof boot},
         {POLL, poll, sizeof poll}, {WRITE, writer, sizeof writer},
@@ -162,6 +168,43 @@ static int exercise_write(EvmuDevice *device, struct host_vmu_clock *clock, int 
     return EvmuLcd_pixel(device->pLcd, 2, 0);
 }
 
+static int exercise_held_at_boot(EvmuDevice *device, struct host_vmu_clock *clock, int legacy)
+{
+    uint8_t original[3 * EVMU_FAT_BLOCK_SIZE], actual[sizeof original];
+    EvmuFlash *flash = device->pFlash;
+    size_t bytes = sizeof original;
+    if (legacy) {
+        const uint8_t empty_vector[sizeof p3_handler] = {0};
+        size_t vector_bytes = sizeof empty_vector;
+        if (!GBL_RESULT_SUCCESS(EvmuFlash_writeBytes(flash, EVMU_ISR_ADDR_P3, empty_vector, &vector_bytes)) ||
+            vector_bytes != sizeof empty_vector)
+            return 0;
+    }
+    if (!GBL_RESULT_SUCCESS(EvmuFlash_readBytes(flash, 0, original, &bytes)) || bytes != sizeof original)
+        return 0;
+
+    /* The old image fell through from the empty interrupt vector and used
+     * address zero. The fixed image must update only its intended page. */
+    const size_t offset = legacy ? 0 : PAGE;
+    for (unsigned i = 0; i < EVMU_ADDRESS_USER_FM_RET_SIZE; ++i)
+        original[offset + i] = (uint8_t)(FIRST_SAVED + i);
+
+    device->pGamepad->a = 1;
+    for (unsigned step = 1; step <= 128; ++step) {
+        if (host_vmu_clock_advance(clock, device, step * HOST_VMU_QUANTUM_NS))
+            return 0;
+        bytes = sizeof actual;
+        if (!GBL_RESULT_SUCCESS(EvmuFlash_readBytes(flash, 0, actual, &bytes)) || bytes != sizeof actual)
+            return 0;
+        if (!memcmp(actual, original, sizeof actual)) {
+            puts(legacy ? "Empty startup interrupt vector wrote to address zero." :
+                          "Held startup button wrote only the intended page.");
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int play(EvmuDevice *device, struct host_vmu_card *card, const wchar_t *mode)
 {
     struct host_vmu_boot_program program;
@@ -170,6 +213,9 @@ static int play(EvmuDevice *device, struct host_vmu_card *card, const wchar_t *m
         return HOST_VMU_BOOT_CORE;
     struct host_vmu_clock clock;
     host_vmu_clock_start(&clock, 0);
+    const int legacy = !wcscmp(mode, L"--boot-held-legacy");
+    if (legacy || !wcscmp(mode, L"--boot-held"))
+        return exercise_held_at_boot(device, &clock, legacy) ? 0 : HOST_VMU_BOOT_CORE;
     if (!inspect_guest(device, &clock))
         return HOST_VMU_BOOT_CORE;
     if (!wcscmp(mode, L"--read"))
@@ -189,7 +235,8 @@ int wmain(int argc, wchar_t **argv)
     const wchar_t *mode = argv[1];
     const int seed = !wcscmp(mode, L"--seed");
     if (!seed && wcscmp(mode, L"--read") && wcscmp(mode, L"--reject") &&
-        wcscmp(mode, L"--discard") && wcscmp(mode, L"--commit"))
+        wcscmp(mode, L"--discard") && wcscmp(mode, L"--commit") &&
+        wcscmp(mode, L"--boot-held") && wcscmp(mode, L"--boot-held-legacy"))
         return 2;
     int status = jp_vmu_store_initialize(argv[2]);
     if (status)

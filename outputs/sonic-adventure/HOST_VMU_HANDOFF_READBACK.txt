@@ -1,0 +1,27 @@
+Read a VMU file after the widget returns
+
+Poll jp_vmu_handoff_poll on the SDK owner fiber until drive A1 is ready.
+If the window launched and exited successfully, the host can call
+jp_vmu_handoff_readback with the name of the file to retrieve, the
+destination and the expected number of 512-byte blocks. The file size
+must match that expectation. Keep the destination valid and let the
+handoff own drive A1 until the next terminal poll.
+
+JP_HANDOFF_READ_READY means the complete file was copied. On
+JP_HANDOFF_READ_FAILED, the filesystem or storage status explains the
+failure and the destination retains its prior bytes. The child process's
+exit status remains available in both cases. An unsuccessful read can
+be retried after fixing the cause. The SDK still delivers its usual
+file-load completion.
+
+This interface transfers named VMU files. The caller decides what they
+mean and when to apply them. The main game's menu and Chao data import
+still need integration.
+
+Reproduction
+
+Build the local native SDK and VMU window using HOST_VMU_HANDOFF_LAUNCH.txt.
+Run its verifier with --automatic --widget --readback. The test uses
+authored data on a temporary card. It verifies an exact full upload and
+readback through the widget, rejects missing or incorrectly sized files,
+and verifies that SDK commands still complete independently.

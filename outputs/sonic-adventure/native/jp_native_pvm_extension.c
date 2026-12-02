@@ -114,9 +114,9 @@ static int pvm_preflight(const unsigned char *addr,struct jp_pvm_header *header,
         if(tag==0x4c505650)rc=pvm_palette(chunk,length,0);
         else if(tag==0x54525650){
             if(length<8){rc=JP_MEMORY_SOURCE;break;}
-            NJS_TEXINFO info;size_t input,prefix;
-            rc=describe(read32(chunk+8),read16(chunk+12),read16(chunk+14),&info,&input,&prefix);
-            if(!rc && input>(size_t)length-8)rc=JP_MEMORY_SOURCE;
+            NJS_TEXINFO info;size_t input,pad,book;
+            rc=describe(read32(chunk+8),read16(chunk+12),read16(chunk+14),length-8,&info,&input,&pad,&book);
+            if(!rc && (input>(size_t)length-8 || !valid_small_vq_indices(chunk+16,input,book)))rc=JP_MEMORY_SOURCE;
             records[texture++].texture=chunk;
         }
         position+=8+(size_t)length;

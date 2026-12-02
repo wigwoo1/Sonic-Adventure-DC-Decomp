@@ -20,4 +20,10 @@ JP_VMU_API Sint32 jp_vmu_handoff_export(const wchar_t *window_exe, Uint32 flags,
     const char *exec_name, const void *exec_data, Uint32 exec_blocks,
     const char *data_name, const void *data, Uint32 data_blocks, BUS_TIME *time);
 
+/* After a successful child exit and remount, load one complete named file.
+ * Keep destination (blocks * 512 bytes) valid through the terminal poll.
+ * Readback failure leaves the destination untouched. Read failures are
+ * reported in filesystem_status without overwriting the child exit code. */
+JP_VMU_API Sint32 jp_vmu_handoff_readback(const char *name, void *destination, Uint32 blocks);
+
 #endif

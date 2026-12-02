@@ -1,0 +1,36 @@
+Return the VMU card from the Windows host
+
+The host can request return through jp_vmu_handoff_request_return after
+polling reports JP_HANDOFF_WINDOW. Continue polling on the SDK owner thread.
+The next polls find the tracked process's VMU window and request a normal
+close. When the child exits, the adapter reacquires the card lease and
+remounts the card. Use drive 0 again once the adapter reports READY. If a
+different process acquires the lease first, continue polling while the
+adapter is reclaiming the card.
+
+The host return request has the same save behavior as closing the VMU
+window. F5 commits guest changes before closing. Returning discards any
+changes left in guest memory after the last checkpoint. A host UI should
+make that behavior clear before offering the return action.
+
+The host can request return just after launch, before a window exists.
+Polling retries discovery while the child is running. Duplicate requests
+for the active window are safe. If startup failed and the child has already
+exited, polling reports the exit status and remounts the unchanged card.
+The host does not terminate a process or search other processes' windows.
+
+Reproduction
+
+Follow HOST_VMU_HANDOFF_LAUNCH.txt and append --automatic to its verifier
+command. The test uses a temporary card and authored guest. It checks
+return after a checkpoint,
+return requested immediately after launch, and return while another
+process has briefly taken the card lease. The main game UI still needs
+to call the return API.
+
+The verifier releases A and lets the guest return from its firmware write
+before requesting F5. It waits for Windows to finish processing F5 before
+reading the card image. This avoids reading during the atomic replacement
+and gives the guest time to finish the write. The manual and automatic
+verifiers each passed five consecutive runs on the same SDK and window
+binaries. See analysis/host_vmu_handoff_return_repeat_verification.json.

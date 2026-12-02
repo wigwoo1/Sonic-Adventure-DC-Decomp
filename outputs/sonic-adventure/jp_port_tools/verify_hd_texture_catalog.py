@@ -15,37 +15,45 @@ import verify_native_texture_quality as fixture
 
 
 def capture_relocated_frame(runtime, encoded, tsp):
+    frame, words = capture_textured_frame(runtime, (encoded,), tsp)
+    return frame, words[0]
+
+
+def capture_textured_frame(runtime, textures, tsp):
     bind, lib = fixture.bind, runtime.dll
     I, P, Q, U = fixture.I, fixture.P, fixture.Q, fixture.U
-    info, names = Info(), (Name * 1)()
-    surface = info.texsurface
-    surface.Type, surface.BitDepth, surface.PixelFormat = 0x10000, 1, 1 << 27
-    surface.nWidth = surface.nHeight = 8
-    surface.TextureSize, surface.fSurfaceFlags = len(encoded), 5
-    assert runtime.copy(C.byref(info), C.create_string_buffer(encoded), len(encoded)) == 0
-    runtime.setname(C.byref(names[0]), None, 1001, 0)
-    runtime.entry(field(names[0]), C.byref(info), 1001, 2, 0xffffffff)
-    address = runtime.resolve(names[0].texaddr)
-    runtime.param(address)
-    assert runtime.status() == 0 and address
-    tcw = Record.from_address(address).texparambuffer
-    assert runtime.select(C.byref(List(names, 1))) == 1
-    assert bind(lib, 'jp_queue_reserve', I, U, U)(0, 4) == 0
-    assert bind(lib, 'jp_queue_set_context', I, U, P)(0, (U * 4)(0x8000000a, 0xe0800000, tsp, tcw)) == 0
-    assert bind(lib, 'jp_frames_prepare_texture', I, U)(tcw & SURFACE_MASK) == 0
-    bind(lib, 'njGetkmPointer', None)()
-    target = bind(lib, 'njStartVertexTexOpaque', P)()
-    assert target
     vertices = b''.join(struct.pack('<I5fII', flags, x, y, 1, x / 64, y / 64, 0xff00ff00, 0)
                         for flags, x, y in ((0xe0000000, -64, -64), (0xe0000000, 192, -64),
                                             (0xf0000000, -64, 192)))
-    C.memmove(target, vertices, len(vertices))
-    bind(lib, 'njEndVertex', None, P)(target + len(vertices))
-    bind(lib, 'njSetkmPointer', None)()
+    words = []
+    assert bind(lib, 'jp_queue_reserve', I, U, U)(0, 4 * len(textures)) == 0
+    for index, encoded in enumerate(textures, start=1001):
+        info, names = Info(), (Name * 1)()
+        surface = info.texsurface
+        surface.Type, surface.BitDepth, surface.PixelFormat = 0x10000, 1, 1 << 27
+        surface.nWidth = surface.nHeight = 8
+        surface.TextureSize, surface.fSurfaceFlags = len(encoded), 5
+        assert runtime.copy(C.byref(info), C.create_string_buffer(encoded), len(encoded)) == 0
+        runtime.setname(C.byref(names[0]), None, index, 0)
+        runtime.entry(field(names[0]), C.byref(info), index, 2, 0xffffffff)
+        address = runtime.resolve(names[0].texaddr)
+        runtime.param(address)
+        assert runtime.status() == 0 and address
+        tcw = Record.from_address(address).texparambuffer
+        words.append(tcw)
+        assert runtime.select(C.byref(List(names, 1))) == 1
+        assert bind(lib, 'jp_queue_set_context', I, U, P)(0, (U * 4)(0x8000000a, 0xe0800000, tsp, tcw)) == 0
+        assert bind(lib, 'jp_frames_prepare_texture', I, U)(tcw & SURFACE_MASK) == 0
+        bind(lib, 'njGetkmPointer', None)()
+        target = bind(lib, 'njStartVertexTexOpaque', P)()
+        assert target
+        C.memmove(target, vertices, len(vertices))
+        bind(lib, 'njEndVertex', None, P)(target + len(vertices))
+        bind(lib, 'njSetkmPointer', None)()
     frame = Q()
     assert bind(lib, 'jp_queue_status', I)() == 0
     assert bind(lib, 'jp_frames_submit', I, C.POINTER(Q))(C.byref(frame)) == 0
-    return frame.value, tcw
+    return frame.value, words
 
 
 def verify(workspace, build, output):

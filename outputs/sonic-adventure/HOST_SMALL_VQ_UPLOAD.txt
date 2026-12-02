@@ -1,0 +1,37 @@
+Small VQ texture uploads on Windows
+
+The native PVM loader now accepts square small VQ textures with sides
+of 8, 16, 32 and 64 texels. These textures encode 2×2 pixel blocks as
+indices into a compact table of colors. For upload, the host pads that
+table to the standard VQ size and moves the index data immediately after
+it. It keeps the original index values and all mip levels. Some archive
+chunks tagged small VQ already carry a full-size table. Their bounded
+chunk length selects that layout. The raw memory API takes the compact
+layout.
+
+The 16-bit RGB565, ARGB1555 and ARGB4444 formats use the existing VQ pixel
+decoder. For mipmapped textures, use the qualified renderer with support
+for the 1×1 VQ level. PVM preflight rejects truncated data and compact
+indices outside the supplied table before updating archive entries.
+
+Verification
+
+Run from the workspace root. Use the frozen PVM build and pre-change
+upload source files, the qualified VQ1 renderer manifest and a fresh
+private output directory:
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_small_vq_upload.py --workspace . --baseline $pvmBuild --source-baseline $savedSources --renderer-manifest $vqRendererManifest --output $build
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_small_vq_upload.py --build $build --output $proof
+
+The diagnostic uploads authored textures through the real PVM, standalone
+PVR and raw memory entry points. It compares every decoded mip pixel with
+an independent reference and checks three DirectX images. The synthetic
+tests cover compact and full tables, all listed dimensions, malformed
+data and unchanged archive inputs. Counts and hashes are in
+analysis/host_small_vq_upload_verification.json.
+
+A separate read-only inventory check covered the encoded spans and
+indices of 479 local entries. Those entries have not been rendered or
+upscaled as part of this check. The linked diagnostic binaries and
+local texture archives remain private.

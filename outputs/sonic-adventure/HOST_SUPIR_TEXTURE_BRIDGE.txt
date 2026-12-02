@@ -20,12 +20,148 @@ commands use separate input, run output, and replacement catalog directories.
 python -B outputs/sonic-adventure/jp_port_tools/supir_texture_bridge.py run --job $job --checkout $supirCheckout --python $supirPython --result $supirOutput
 python -B outputs/sonic-adventure/jp_port_tools/supir_texture_bridge.py import --job $job --png (Join-Path $supirOutput 'output/texture_0.png') --catalog $hdCatalog
 
+Resumable batches
+
+Place each exported job in its own subfolder under a jobs folder. Each
+subfolder contains job.json and source.png. Run this command with the
+same settings and output folder to continue an interrupted batch:
+
+python -B outputs/sonic-adventure/jp_port_tools/supir_texture_bridge.py batch-run --jobs $jobs --checkout $supirCheckout --python $supirPython --result $supirOutput
+
+Verified results sit in folders named by the texture identity. Identical
+jobs with the same identity run once. The batch reuses an existing result
+after checking its input and run settings, PNG dimensions, and output
+checksum. Failed attempts retain their logs in the output folder. A later
+run retries jobs without a verified result. If an existing result conflicts
+or is damaged, the batch reports it without replacing it. Use a fresh
+result folder for a new set of inference settings.
+
+The command prints one JSON entry per unique job and exits with status 1
+if any job failed.
+
+Collecting jobs from retained frames
+
+The Windows display host can call capture_texture_jobs with a retained
+frame, its render configuration and a local jobs folder. Capture runs
+only when requested. It walks the frame's textured geometry and exports
+one job per unique source identity, even if the same pixels are used at
+multiple video-memory addresses. Keep using the same jobs folder to
+accumulate identified textures from more frames.
+
+The result lists each exported or reused job and its texture bindings.
+Unsupported or unavailable bindings are reported. A failed or
+incompatible job stays in its current state for review. Texture Off
+does not prevent an explicit capture from inspecting the retained data.
+The caller still owns the frame and must keep it alive during capture.
+
+To test capture locally, run verify_host_display_runtime.py with the
+qualified HD renderer, the Windows settings compiler, a fresh output
+directory and --capture-jobs. Its synthetic scene exports two jobs from
+three texture bindings. It checks reuse across frames, exact decoded
+pixels, and rejection of a released frame. Frame capture only accounts
+for textures referenced by the captured scenes. Full game inventory
+coverage still requires broader inputs and verification.
+
+Inventory decoded texture archives
+
+Run the read-only scanner on a local folder of decoded files. Choose a new
+report path in your local work folder:
+
+python -B outputs/sonic-adventure/jp_port_tools/pvr_texture_inventory.py --root $decodedFolder --output $inventory
+
+The scanner recognizes PVM, PVR and palette headers and reports texture
+dimensions, archive references, palette records and byte-identical
+encodings. The encodings group raw texture data. Indexed textures can
+still use different colors when a palette changes. The scanner reports
+missing or malformed archive data without dropping valid archives.
+
+The local decoded workspace scan counted 16,725 texture entries in 588
+archives, with 11,069 distinct encodings. A repeat produced the same
+report. It identified 479 entries stored in small VQ layouts. See
+HOST_SMALL_VQ_UPLOAD.txt for the synthetic decode qualification and
+the remaining asset verification. The private report
+contains encoded-content hashes and source references,
+so it stays local. Run the scanner after decompression. It does not search
+inside unrelated module formats, resolve the runtime palette for every
+indexed texture, or assign renderer catalog identities to static entries.
+The counts describe the scanned inputs.
+
+Export PVM jobs without a frame
+
+Use the offline exporter with the local inventory and the Windows
+build in HOST_SMALL_VQ_UPLOAD.txt:
+
+python -B outputs/sonic-adventure/jp_port_tools/export_pvm_texture_jobs.py --root $decodedFolder --inventory $inventory --build $pvmBuild --jobs $jobs --report $exportReport
+
+Keep the jobs and report outside the source folder. The exporter
+verifies each archive's inventory checksum and loads it through the
+same native memory owner used by frame captures. The source PNGs
+use the same texture identities as the renderer when the texture
+and palette match. Equivalent textures reuse existing jobs across
+archives and frame captures.
+
+The report lists entries that cannot be exported, including indexed
+textures whose full palette is supplied elsewhere at runtime. It
+also records changed archives and lists the count of non-PVM inputs.
+An unresolved texture or failed archive produces exit status 1 after
+the other entries have been processed. The tool produces inputs for
+batch-run. It performs no model inference.
+
+To check coverage without writing texture jobs, replace --jobs $jobs
+with --audit-only. The audit reports the expected entry count, how many
+entries have native identities, and which entries remain unresolved.
+If different source data shares a native surface, it also records the
+earlier entry that owns that surface. The exporter loads the shadowed
+payload through a temporary native texture ID to identify its own pixels.
+The archive's runtime alias remains bound to the earlier surface.
+
+The decoded workspace audit identified all 16,725 entries across 588
+archives, for 11,017 distinct native identities. Eleven entries in four
+archives needed an isolated load because they share global texture IDs
+with different earlier payloads. The detailed report stays local. The
+audit reads source archives and does not render or export their textures.
+
+To reproduce the synthetic offline check, append --offline to the
+verification command in HOST_SMALL_VQ_UPLOAD.txt. The check compares
+the offline small VQ identity against a real retained frame. It also
+checks an indexed texture, equivalent textures under different
+archive IDs, and recovery after a rejected archive.
+
+Review and install a batch
+
+Create a new review file in your local work folder:
+
+python -B outputs/sonic-adventure/jp_port_tools/supir_texture_bridge.py batch-review --jobs $jobs --result $supirOutput --review $review
+
+Open the review file and inspect the images at the listed PNG paths.
+For each result, change its decision from pending to approved or rejected.
+Leave a decision pending if you have not reviewed it yet. When you have
+finished, install your approved replacements:
+
+python -B outputs/sonic-adventure/jp_port_tools/supir_texture_bridge.py batch-import --jobs $jobs --result $supirOutput --review $review --catalog $hdCatalog
+
+The importer checks the source job, exact PNG and run record against
+their approved checksums. It stages every selected replacement before
+changing the catalog. Each approved texture replaces its catalog entry
+as one file. Rerun with the same review to reuse entries already installed.
+Generate a fresh review if you regenerate an image you want to approve.
+The single-image import remains available for individually reviewed PNGs.
+
 Verification used Python 3.14 with Pillow 13.0.0 and the qualified Windows HD
 renderer. It verified native PNG export, the pinned CLI arguments, alpha
 preservation, rejection of the wrong output dimensions, and a GPU Present of
 an imported synthetic replacement. Genuine SUPIR inference is unverified.
 The available GPU has 8 GB dedicated VRAM, below the 12 GB diffusion figure
 in upstream's low-memory example. No model checkpoint or image was published.
+The batch regression used a synthetic subprocess that failed one job on
+purpose. It checked continuing other jobs, resuming after failure,
+duplicate detection, and rejecting damaged output or conflicting inputs.
+Results are in analysis/host_supir_texture_batch_verification.json.
+The review regression verifies that pending and rejected entries stay
+out of the catalog, an updated result requires fresh approval, and
+approved textures retain alpha. A synthetic batch-approved texture
+was imported and rendered by DirectX. The evidence is in
+analysis/host_supir_texture_review_verification.json.
 
 To repeat the bridge test, use Pillow in the test Python environment, the
 qualified HD renderer, and a local copy of the pinned upstream test.py.

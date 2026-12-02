@@ -1,0 +1,43 @@
+Windows VMU desktop widget
+
+Press F7 in the VMU window to switch to a compact LCD view that stays
+above other windows. Press F7 again to restore the window's previous size
+and position. The same emulator session continues through both views.
+Arrow keys, Z, X, M, and S keep their VMU mappings while the window has
+keyboard focus. F5 saves a writable card and keeps the session open.
+F8 saves and closes the window so the host can take the card back.
+If F8 cannot save, the VMU stays open and retains the card so you can
+retry. Ordinary close discards changes since the last checkpoint.
+
+Try it with the authored diagnostic by launching host_vmu_windows_lcd.exe
+from the local build directory. Pass --widget to start in compact mode.
+You can combine it with --sound in either order. With a card, place the
+flags after the card path:
+
+host_vmu_windows_lcd.exe --boot-card-write "card folder" --widget
+
+This uses the same card and controls as the F7 view. A host calling
+jp_vmu_handoff_start or jp_vmu_handoff_export can include JP_HANDOFF_WIDGET
+in its launch flags. The linked
+Windows executable and captured screenshot are local test artifacts.
+Integration with the main game's menu and Chao data remains unfinished.
+
+Verification
+
+Build using HOST_VMU_WINDOWS_LCD.txt and use a fresh output directory.
+Run host_vmu_windows_lcd.exe --widget-test compact.bmp to check the compact
+dimensions, topmost state, F7 repeat handling, restored placement and LCD
+pixels under input and focus changes.
+
+Run the SDK verifier from HOST_VMU_HANDOFF_RETURN.txt with both
+--automatic and --widget to check a card-backed save in the compact view,
+the exact card image after the window closes, and return to the SDK.
+The test creates its own temporary card and uses the authored guest.
+Use --start-widget in place of --widget to test starting in compact
+mode with audio enabled, saving, and recovering the card after close.
+For the F8 check, run verify_host_vmu_window_guest_save.py as described
+in HOST_VMU_WINDOW_GUEST_SAVE.txt and append
+--save-return-capture blocked-return.bmp. The test confirms that the guest
+has written to its virtual flash, blocks Windows from replacing the image,
+and checks that F8 leaves the widget open. It then releases the reader and
+verifies the entire saved card after the second F8 closes the widget.

@@ -20,6 +20,18 @@ reader that prevents card replacement, recovery after the reader exits,
 exact preservation outside the changed page, and a fresh guest read.
 All 116 upstream VMU tests passed. The tests used no retail inputs.
 
+The current fixture handles a button held before its first instruction.
+In the previous fixture, the button interrupt could skip guest
+initialization. The save service then wrote its 128 bytes to address zero
+instead of 0x500. The new startup interrupt handler disables further
+button interrupts and returns to the interrupted instruction stream.
+The guest continues polling buttons after initialization.
+
+The verifier exercises A held on the first quantum, first with the
+startup handler blanked in memory and then with the current handler.
+The first case reproduces the write at address zero. The second writes
+only the page at 0x500. Neither check commits its card changes.
+
 Reproduction
 Use the pinned Windows core configuration in HOST_VMU_BOOT.txt. Use the
 host_vmu_guest_save.cmake.txt overlay to build host_vmu_guest_save_probe
@@ -33,7 +45,9 @@ python -B outputs/sonic-adventure/jp_port_tools/verify_host_vmu_guest_save.py PA
 The probe supports --seed, --read, --reject, --discard, and --commit when
 given a separate synthetic card directory. This establishes the firmware
 save path and a shared-storage handoff for the authored guest. The Windows
-window's direct-boot mode stays read-only. Retail firmware behavior, retail
-VMU programs and Chao export/play/import remain unverified. Test evidence
-and hashes are in analysis/host_vmu_guest_save_verification.json.
+window supports separate read-only and writable modes. Retail firmware
+behavior, retail VMU programs and Chao export/play/import remain unverified.
+The startup regression evidence is in
+analysis/host_vmu_guest_save_startup_verification.json.
+The earlier results are in analysis/host_vmu_guest_save_verification.json.
 Overall project completion remains approximately 10%.

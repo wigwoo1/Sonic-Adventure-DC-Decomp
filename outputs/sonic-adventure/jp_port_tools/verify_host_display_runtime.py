@@ -13,11 +13,55 @@ from build_native_aspect_window import sha
 from hd_texture_catalog import FrameTextures, TextureCatalog
 from host_display_panel import Settings, SettingsStore
 from host_display_runtime import DisplayRuntime
+from native_texture_test_support import Runtime
+from verify_hd_texture_catalog import capture_textured_frame
 from verify_native_gpu import png
 import verify_native_texture_quality as fixture
 
 
-def verify(workspace, build, output, compiler):
+def verify_texture_capture(display, reader, frame, config, header, proof, output):
+    from supir_texture_bridge import read_job
+
+    tsp, tcw = header
+    size = C.c_size_t()
+    source = reader.surface(frame, tcw & 0x1fffff, C.byref(size))
+    assert source and size.value == 176
+    original = C.string_at(source, size.value)
+    green = original[:48] + b'\xe0\x07' * 64
+    frames = Runtime(Path(proof['frames_DLL']))
+    captured, words = capture_textured_frame(frames, (original, green, original), tsp)
+    release = fixture.bind(frames.dll, 'jp_frame_release', fixture.I, fixture.Q)
+    assert len(set(words)) == 3
+    jobs = output / 'texture-jobs'
+    try:
+        assert display.settings.texture_percent == 0
+        records = display.capture_texture_jobs(captured, config, jobs)
+        assert len(records) == 2 and all(row['status'] == 'exported' for row in records)
+        assert sorted(len(row['bindings']) for row in records) == [1, 2]
+        assert {binding['tcw'] for row in records for binding in row['bindings']} == set(words)
+        colors = {read_job(Path(row['job']))[2].getpixel((0, 0)) for row in records}
+        assert colors == {(255, 0, 0, 255), (0, 255, 0, 255)}
+        files = {path: sha(path) for path in jobs.glob('*/*')}
+        relocated = display.capture_texture_jobs(frame, config, jobs)
+        assert len(relocated) == 1 and relocated[0]['status'] == 'reused'
+        assert all(row['status'] == 'reused' for row in display.capture_texture_jobs(captured, config, jobs))
+        assert all(row['status'] == 'failed' for row in display.capture_texture_jobs(captured, config, jobs, scale=3))
+        assert {path: sha(path) for path in jobs.glob('*/*')} == files
+    finally:
+        assert release(captured) == 0
+    try:
+        display.capture_texture_jobs(captured, config, jobs)
+    except ValueError:
+        assert {path: sha(path) for path in jobs.glob('*/*')} == files
+    else:
+        raise AssertionError('A released frame was accepted for texture export')
+    return dict(texture_bindings=3, unique_jobs=2, relocated_frame_reused=True,
+                texture_off_capture_verified=True, changed_scale_rejected=True,
+                released_frame_rejected=True,
+                original_job_files_sha256={str(path.relative_to(jobs)): digest for path, digest in files.items()})
+
+
+def verify(workspace, build, output, compiler, capture_jobs=False):
     output.mkdir()
     native = workspace / 'outputs/sonic-adventure/native'
     sources = [native / name for name in ('host_display_settings_win32.c', 'host_frame_timing.c',
@@ -38,6 +82,7 @@ def verify(workspace, build, output, compiler):
     store = SettingsStore(settings_dll, output / 'display-settings.bin')
     source_header = None
     results = []
+    capture_proof = None
     bind = fixture.bind
     I, P, Q, S, U = fixture.I, fixture.P, fixture.Q, fixture.S, fixture.U
 
@@ -59,6 +104,7 @@ def verify(workspace, build, output, compiler):
         post_quit = bind(C.WinDLL('user32'), 'PostQuitMessage', None, I)
 
         def probe(window, frame, settings, aw, ah, render, percent, rect, report, uploaded, failure):
+            nonlocal capture_proof
             if not results:
                 reader = FrameTextures(renderer, frame_lib)
                 identity = reader.identify(frame, *source_header)
@@ -122,6 +168,9 @@ def verify(workspace, build, output, compiler):
                                                 uploaded_texels=last.uploaded_texels,
                                                 screenshot_sha256=sha(preview)))
 
+                        if capture_jobs:
+                            capture_proof = verify_texture_capture(runtime, reader, frame, config,
+                                                                   source_header, proof, output)
                         post_quit(56)
                         assert runtime.next_batch() is None
                         message = wintypes.MSG()
@@ -141,6 +190,9 @@ def verify(workspace, build, output, compiler):
                   runtime_sha256=sha(Path(__file__).with_name('host_display_runtime.py')),
                   verifier_sha256=sha(Path(__file__)),
                   texture_regression_sha256=sha(output / 'texture-regression/verification.json'), playable=False)
+    if capture_jobs:
+        assert capture_proof
+        result['texture_job_capture'] = capture_proof
     evidence = json.dumps(result, indent=2)
     (output / 'verification.json').write_text(evidence + '\n', encoding='utf-8')
     print(evidence)
@@ -150,5 +202,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('workspace', 'build', 'output', 'compiler'):
         parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--capture-jobs', action='store_true')
     args = parser.parse_args()
-    verify(args.workspace.resolve(), args.build.resolve(), args.output.resolve(), args.compiler.resolve())
+    verify(args.workspace.resolve(), args.build.resolve(), args.output.resolve(), args.compiler.resolve(),
+           capture_jobs=args.capture_jobs)

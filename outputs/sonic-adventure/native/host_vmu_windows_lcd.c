@@ -84,6 +84,7 @@ enum { GUEST_START = 0x400, SAVE_START = 0x800,
        SOUND_OFF_START = SOUND_B_START + sizeof sound_b };
 static const uint8_t guest_loop[] = {EVMU_OPCODE_JMPF, GUEST_START >> 8, GUEST_START & 255};
 enum { LCD_W = EVMU_LCD_PIXEL_WIDTH, LCD_H = EVMU_LCD_PIXEL_HEIGHT, FOOTER = 76 };
+enum { WIDGET_WIDTH = 238, WIDGET_HEIGHT = 195, WIDGET_FOOTER = 40 };
 enum { SOUND_FRAMES = HOST_VMU_AUDIO_RATE / 250, SOUND_TIMEOUT_MS = 5000 };
 _Static_assert(HOST_VMU_QUANTUM_NS == 4000000, "VMU sound block duration");
 static const COLORREF panel = RGB(21, 29, 28);
@@ -104,6 +105,9 @@ struct view {
     int boot_mode;
     int boot_write;
     int boot_saved;
+    int compact;
+    int restore_maximized;
+    RECT restore_window;
     unsigned tone;
     uint64_t qpc_origin;
     uint64_t qpc_frequency;
@@ -118,10 +122,10 @@ struct lcd_layout {
     int x, y, scale;
 };
 
-static struct lcd_layout layout(int width, int height)
+static struct lcd_layout layout(int width, int height, int compact)
 {
     int scale = (width - 24) / LCD_W;
-    int y_scale = (height - FOOTER - 24) / LCD_H;
+    int y_scale = (height - (compact ? WIDGET_FOOTER : FOOTER) - 24) / LCD_H;
     if (y_scale < scale)
         scale = y_scale;
     if (scale < 1)
@@ -371,7 +375,7 @@ static void render(HDC dc, const RECT *client, const struct view *view)
     SetDCBrushColor(dc, panel);
     FillRect(dc, client, brush);
 
-    struct lcd_layout screen = layout(client->right, client->bottom);
+    struct lcd_layout screen = layout(client->right, client->bottom, view->compact);
     RECT bounds = {screen.x, screen.y, screen.x + LCD_W * screen.scale,
                    screen.y + LCD_H * screen.scale};
     SetDCBrushColor(dc, unlit);
@@ -391,7 +395,18 @@ static void render(HDC dc, const RECT *client, const struct view *view)
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, RGB(221, 233, 211));
     RECT caption = {0, bounds.bottom + 6, client->right, bounds.bottom + 24};
-    DrawTextW(dc, L"UP   DOWN   LEFT   RIGHT", -1, &caption, DT_CENTER | DT_SINGLELINE);
+    if (view->compact) {
+        DrawTextW(dc, L"F7: Full window", -1, &caption, DT_CENTER | DT_SINGLELINE);
+        OffsetRect(&caption, 0, 18);
+        if (view->card && (!view->boot_mode || view->boot_write)) {
+            const wchar_t *save = view->save_status ? L"Save failed · F8: Retry" :
+                                  L"F5: Save    F8: Save and close";
+            DrawTextW(dc, save, -1, &caption, DT_CENTER | DT_SINGLELINE);
+        }
+        SelectObject(dc, prior_font);
+        return;
+    }
+    DrawTextW(dc, L"Arrow keys: Move     F7: Widget", -1, &caption, DT_CENTER | DT_SINGLELINE);
     OffsetRect(&caption, 0, 18);
     DrawTextW(dc, L"Z: A     X: B     M: Mode     S: Sleep", -1, &caption, DT_CENTER | DT_SINGLELINE);
     if (view->boot_mode) {
@@ -401,17 +416,18 @@ static void render(HDC dc, const RECT *client, const struct view *view)
             if (view->save_status == JP_VMU_FORMAT)
                 text = L"Save blocked · Changes outside the program file";
             else if (view->save_status)
-                text = L"Save failed · F5: Retry";
+                text = L"Save failed · F5 or F8: Retry";
             else
-                text = view->boot_saved ? L"Card saved    F5: Save again" : L"F5: Save card changes";
+                text = view->boot_saved ? L"Card saved    F8: Save and close" :
+                                         L"F5: Save    F8: Save and close";
         }
         DrawTextW(dc, text, -1, &caption, DT_CENTER | DT_SINGLELINE);
     } else if (view->card) {
         wchar_t text[96];
         if (view->save_status)
-            swprintf(text, 96, L"Save failed (%d). Press F5 to retry.", view->save_status);
+            swprintf(text, 96, L"Save failed (%d). Press F5 or F8 to retry.", view->save_status);
         else
-            swprintf(text, 96, L"Saved buttons: %02X    F5: Save current buttons",
+            swprintf(text, 96, L"Saved: %02X    F5: Save    F8: Save and close",
                      (unsigned)view->saved_keys);
         OffsetRect(&caption, 0, 18);
         DrawTextW(dc, text, -1, &caption, DT_CENTER | DT_SINGLELINE);
@@ -425,6 +441,40 @@ static void render(HDC dc, const RECT *client, const struct view *view)
     SelectObject(dc, prior_font);
 }
 
+static void toggle_widget(HWND window, struct view *view)
+{
+    if (view->compact) {
+        const RECT large = view->restore_window;
+        view->compact = 0;
+        if (!SetWindowPos(window, HWND_NOTOPMOST, large.left, large.top,
+                          large.right - large.left, large.bottom - large.top, SWP_NOACTIVATE)) {
+            view->compact = 1;
+            return;
+        }
+        if (view->restore_maximized)
+            ShowWindow(window, SW_MAXIMIZE);
+    } else {
+        MONITORINFO display = {.cbSize = sizeof display};
+        if (!GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &display))
+            return;
+        view->restore_maximized = IsZoomed(window);
+        if (view->restore_maximized)
+            ShowWindow(window, SW_RESTORE);
+        if (!GetWindowRect(window, &view->restore_window))
+            return;
+        RECT work = display.rcWork;
+        int x = min(max(view->restore_window.left, work.left), max(work.left, work.right - WIDGET_WIDTH));
+        int y = min(max(view->restore_window.top, work.top), max(work.top, work.bottom - WIDGET_HEIGHT));
+        view->compact = 1;
+        if (!SetWindowPos(window, HWND_TOPMOST, x, y, WIDGET_WIDTH, WIDGET_HEIGHT, SWP_NOACTIVATE)) {
+            view->compact = 0;
+            if (view->restore_maximized)
+                ShowWindow(window, SW_MAXIMIZE);
+        }
+    }
+    InvalidateRect(window, NULL, FALSE);
+}
+
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM lp)
 {
     struct view *view = (void *)GetWindowLongPtrW(window, GWLP_USERDATA);
@@ -434,12 +484,16 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
         break;
     case WM_GETMINMAXINFO: {
         MINMAXINFO *info = (MINMAXINFO *)lp;
-        info->ptMinTrackSize.x = 310;
-        info->ptMinTrackSize.y = 180;
+        info->ptMinTrackSize.x = view && view->compact ? 192 : 310;
+        info->ptMinTrackSize.y = view && view->compact ? 166 : 180;
         return 0;
     }
     case WM_KEYDOWN:
     case WM_KEYUP:
+        if (wp == VK_F7 && message == WM_KEYDOWN && !(lp & (1L << 30))) {
+            toggle_widget(window, view);
+            return 0;
+        }
         if (wp == VK_F6 && view->audio_enabled && message == WM_KEYDOWN && !(lp & (1L << 30))) {
             if (view->qpc_frequency && !advance_qpc(view)) {
                 view->failed = 1;
@@ -450,7 +504,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
             InvalidateRect(window, NULL, FALSE);
             return 0;
         }
-        if (wp == VK_F5 && view->card && (!view->boot_mode || view->boot_write) &&
+        if ((wp == VK_F5 || wp == VK_F8) && view->card && (!view->boot_mode || view->boot_write) &&
             message == WM_KEYDOWN && !(lp & (1L << 30))) {
             if (view->boot_mode && view->qpc_frequency && !advance_qpc(view)) {
                 view->failed = 1;
@@ -458,7 +512,10 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
                 return 0;
             }
             view->save_status = view->boot_mode ? checkpoint_boot_program(view) : save_card(view);
-            InvalidateRect(window, NULL, FALSE);
+            if (wp == VK_F8 && !view->save_status)
+                DestroyWindow(window);
+            else
+                InvalidateRect(window, NULL, FALSE);
             return 0;
         }
         for (unsigned i = 0; i < sizeof keys / sizeof *keys; ++i) {
@@ -533,7 +590,7 @@ static int check_capture(HWND window, unsigned pressed, const wchar_t *capture)
         return 0;
     const int width = client.right;
     const int height = client.bottom;
-    const struct lcd_layout screen = layout(width, height);
+    const struct lcd_layout screen = layout(width, height, view->compact);
     BITMAPINFO info = {.bmiHeader = {
         .biSize = sizeof(BITMAPINFOHEADER), .biWidth = width, .biHeight = -height,
         .biPlanes = 1, .biBitCount = 32, .biCompression = BI_RGB
@@ -612,6 +669,30 @@ static int test_window(HWND window, struct view *view, const wchar_t *capture)
     return advance_lcd(view, tick + 2 * HOST_VMU_QUANTUM_NS) && check_capture(window, 0, NULL);
 }
 
+static int test_widget(HWND window, struct view *view, const wchar_t *capture)
+{
+    RECT original, compact, restored;
+    const uint64_t tick = HOST_VMU_QUANTUM_NS;
+    if (!GetWindowRect(window, &original) || !advance_lcd(view, tick))
+        return 0;
+    SendMessageW(window, WM_KEYDOWN, VK_F7, 0);
+    SendMessageW(window, WM_KEYDOWN, VK_F7, 1L << 30);
+    if (!view->compact || !(GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST) ||
+        !GetWindowRect(window, &compact) || compact.right - compact.left != WIDGET_WIDTH ||
+        compact.bottom - compact.top != WIDGET_HEIGHT || !check_capture(window, 0, NULL))
+        return 0;
+    SendMessageW(window, WM_KEYDOWN, 'Z', 0);
+    if (!advance_lcd(view, 3 * tick) || !check_capture(window, 0x10, capture))
+        return 0;
+    SendMessageW(window, WM_KEYDOWN, VK_F7, 0);
+    if (view->compact || (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST) ||
+        !GetWindowRect(window, &restored) || !EqualRect(&original, &restored) ||
+        !check_capture(window, 0x10, NULL))
+        return 0;
+    SendMessageW(window, WM_KILLFOCUS, 0, 0);
+    return advance_lcd(view, 5 * tick) && check_capture(window, 0, NULL);
+}
+
 static int test_qpc(HWND window, struct view *view)
 {
     if (!start_qpc(view))
@@ -631,16 +712,42 @@ static int test_window_boot(HWND window, struct view *view, const wchar_t *captu
     SendMessageW(window, WM_KEYDOWN, 'Z', 0);
     if (!advance_lcd(view, 2 * tick) || !check_capture(window, 0x10, capture))
         return 0;
-    /* This shortcut must not reset the program or write the card in boot mode. */
+    /* Save shortcuts are inert in a read-only boot session. */
     const EvmuPc pc = EvmuCpu_pc(view->device->pCpu);
     SendMessageW(window, WM_KEYDOWN, VK_F5, 0);
-    if (EvmuCpu_pc(view->device->pCpu) != pc || view->save_status)
+    SendMessageW(window, WM_KEYDOWN, VK_F8, 0);
+    if (!IsWindow(window) || EvmuCpu_pc(view->device->pCpu) != pc || view->save_status)
         return 0;
     SendMessageW(window, WM_KEYUP, 'Z', 0);
     return advance_lcd(view, 3 * tick) && check_capture(window, 0, NULL) && test_qpc(window, view);
 }
 
-static int test_window_boot_save(HWND window, struct view *view, const wchar_t *capture)
+static int test_save_return(HWND window, struct view *view, const wchar_t *directory, const wchar_t *capture)
+{
+    toggle_widget(window, view);
+    if (!view->compact)
+        return HOST_VMU_FLASH_ERROR;
+    wchar_t path[8192];
+    const int length = swprintf(path, ARRAYSIZE(path), L"%ls\\VMU_A1.VMU", directory);
+    if (length < 0 || (size_t)length >= ARRAYSIZE(path))
+        return JP_VMU_ARGUMENT;
+    HANDLE reader = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (reader == INVALID_HANDLE_VALUE)
+        return JP_VMU_IO;
+    SendMessageW(window, WM_KEYDOWN, VK_F8, 0);
+    const int blocked = IsWindow(window) && view->save_status == JP_VMU_IO && !view->boot_saved &&
+                        check_capture(window, 0x35, capture);
+    if (!CloseHandle(reader) || !blocked)
+        return HOST_VMU_FLASH_ERROR;
+    SendMessageW(window, WM_KEYDOWN, VK_F8, 0);
+    if (IsWindow(window) || view->save_status || !view->boot_saved)
+        return HOST_VMU_FLASH_ERROR;
+    puts("F8 retained the window on a blocked save; retry committed the guest page and closed.");
+    return 0;
+}
+
+static int test_window_boot_save(HWND window, struct view *view, const wchar_t *capture,
+                                 const wchar_t *return_test_directory)
 {
     const uint64_t tick = HOST_VMU_QUANTUM_NS;
     if (strcmp(view->boot_program.name, "SAVE-LAMP") || view->boot_program.blocks != 3 ||
@@ -656,6 +763,8 @@ static int test_window_boot_save(HWND window, struct view *view, const wchar_t *
         puts("Guest LCD showed the new save before closing without F5.");
         return 0;
     }
+    if (return_test_directory)
+        return test_save_return(window, view, return_test_directory, capture);
 
     SendMessageW(window, WM_KEYDOWN, VK_F5, 0);
     if (view->save_status)
@@ -740,22 +849,40 @@ static int seed_card(void)
 
 int wmain(int argc, wchar_t **argv)
 {
+    const int card_cmd = argc >= 3 && wcscmp(argv[1], L"--card") == 0;
+    const int boot_cmd = argc >= 3 && wcscmp(argv[1], L"--boot-card") == 0;
+    const int writable_cmd = argc >= 3 && wcscmp(argv[1], L"--boot-card-write") == 0;
+    const int standalone = argc > 1 &&
+                           (!wcscmp(argv[1], L"--sound") || !wcscmp(argv[1], L"--widget"));
+    const int positional = card_cmd || boot_cmd || writable_cmd ? 3 : standalone ? 1 : argc;
+    int sound = 0;
+    int widget = 0;
+    while (argc > positional) {
+        const wchar_t *option = argv[argc - 1];
+        if (!sound && wcscmp(option, L"--sound") == 0)
+            sound = 1;
+        else if (!widget && wcscmp(option, L"--widget") == 0)
+            widget = 1;
+        else
+            break;
+        --argc;
+    }
     const int test = argc == 3 && wcscmp(argv[1], L"--self-test") == 0;
+    const int widget_test = argc == 3 && wcscmp(argv[1], L"--widget-test") == 0;
     const int seed = argc == 3 && wcscmp(argv[1], L"--seed-card") == 0;
-    const int sound = (argc == 2 || argc == 4) && wcscmp(argv[argc - 1], L"--sound") == 0;
-    const int card_mode = (argc == 3 || (argc == 4 && sound)) && wcscmp(argv[1], L"--card") == 0;
+    const int card_mode = argc == 3 && card_cmd;
     const int card_test = (argc == 3 || argc == 4) && wcscmp(argv[1], L"--card-test") == 0;
     const int audio_test = argc == 5 && wcscmp(argv[1], L"--card-audio-test") == 0;
     const int inspect = argc == 3 && wcscmp(argv[1], L"--inspect-card") == 0;
-    const int boot = (argc == 3 || (argc == 4 && sound)) && wcscmp(argv[1], L"--boot-card") == 0;
+    const int boot = argc == 3 && boot_cmd;
     const int boot_test = argc == 4 && wcscmp(argv[1], L"--boot-window-test") == 0;
-    const int boot_write = (argc == 3 || (argc == 4 && sound)) &&
-                           wcscmp(argv[1], L"--boot-card-write") == 0;
+    const int boot_write = argc == 3 && writable_cmd;
     const int boot_save_test = argc == 4 && wcscmp(argv[1], L"--boot-save-test") == 0;
+    const int boot_return_test = argc == 4 && wcscmp(argv[1], L"--boot-return-test") == 0;
     const int boot_discard_test = argc == 3 && wcscmp(argv[1], L"--boot-discard-test") == 0;
-    const int boot_mode = boot || boot_test || boot_write || boot_save_test || boot_discard_test;
+    const int boot_mode = boot || boot_test || boot_write || boot_save_test || boot_return_test || boot_discard_test;
     const int use_store = seed || card_mode || card_test || inspect || audio_test || boot_mode;
-    if (argc != 1 && !test && !use_store && !(argc == 2 && sound))
+    if (argc != 1 && !test && !widget_test && !use_store)
         return 2;
 
     int status = 0;
@@ -765,7 +892,7 @@ int wmain(int argc, wchar_t **argv)
             return status;
     }
     struct view view = {.audio_enabled = sound || audio_test, .boot_mode = boot_mode,
-                        .boot_write = boot_write || boot_save_test || boot_discard_test};
+                        .boot_write = boot_write || boot_save_test || boot_return_test || boot_discard_test};
     if (seed) {
         status = seed_card();
         goto done;
@@ -827,13 +954,19 @@ int wmain(int argc, wchar_t **argv)
     if (!window)
         goto done;
 
-    if (boot_test) {
+    if (widget_test) {
+        if (test_widget(window, &view, argv[2])) {
+            puts("Compact topmost LCD, repeat suppression, restored size and pixel/input continuity verified.");
+            status = 0;
+        }
+    } else if (boot_test) {
         if (test_window_boot(window, &view, argv[3])) {
             puts("Card program LCD, Windows key messages, QPC, and read-only shortcut verified.");
             status = 0;
         }
-    } else if (boot_save_test || boot_discard_test) {
-        status = test_window_boot_save(window, &view, boot_save_test ? argv[3] : NULL);
+    } else if (boot_save_test || boot_return_test || boot_discard_test) {
+        status = test_window_boot_save(window, &view, boot_discard_test ? NULL : argv[3],
+                                       boot_return_test ? argv[2] : NULL);
     } else if (audio_test) {
         view.audio_capture = _wfopen(argv[3], L"wb");
         if (view.audio_capture) {
@@ -858,6 +991,8 @@ int wmain(int argc, wchar_t **argv)
         if (view.audio_enabled)
             start_audio(&view, 0);
         if (start_qpc(&view) && SetTimer(window, 1, 16, NULL)) {
+            if (widget)
+                toggle_widget(window, &view);
             ShowWindow(window, SW_SHOWNORMAL);
             MSG message;
             int result;

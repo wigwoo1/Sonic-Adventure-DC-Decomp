@@ -52,7 +52,8 @@ static uint32_t read32(const void *p){uint32_t v;memcpy(&v,p,4);return v;}
 static uint16_t read16(const void *p){uint16_t v;memcpy(&v,p,2);return v;}
 static unsigned code(unsigned n){unsigned c=0;while(n>8){n>>=1;++c;}return c;}
 static int side(unsigned n){return n>=8 && n<=1024 && !(n&(n-1));}
-static int describe(unsigned type,unsigned w,unsigned h,NJS_TEXINFO *out,size_t *input,size_t *prefix)
+static int describe(unsigned type,unsigned w,unsigned h,size_t available,NJS_TEXINFO *out,
+                    size_t *input,size_t *padding,size_t *book)
 {
     static const unsigned off16[11]={6,8,16,48,176,688,2736,10928,43696,174768,699056};
     static const unsigned off8[11]={3,4,8,24,88,344,1368,5464,21848,87384,349528};
@@ -60,7 +61,7 @@ static int describe(unsigned type,unsigned w,unsigned h,NJS_TEXINFO *out,size_t 
     static const unsigned vqend[11]={1,2,6,22,86,342,1366,5462,21846,87382,349526};
     if(!side(w)||!side(h)||type>0xffff)return JP_MEMORY_ARGUMENT;
     unsigned kind=type&0xff00,fmt=type&255,flags=0,pixel=fmt,log=code(w)+3;
-    size_t count=(size_t)w*h,bytes=0,pad=0;
+    size_t count=(size_t)w*h,bytes=0,pad=0,codebook=0;
     if(kind!=0x500 && kind!=0x600 && kind!=0x700 && kind!=0x800 && fmt>2)return JP_MEMORY_UNSUPPORTED;
     switch(kind){
     case 0x100:case 0xd00:flags=4;bytes=count*2;break;
@@ -68,6 +69,22 @@ static int describe(unsigned type,unsigned w,unsigned h,NJS_TEXINFO *out,size_t 
     case 0x200:flags=5;bytes=off16[log]+count*2;pad=4;break;
     case 0x300:flags=12;bytes=2048+count/4;break;
     case 0x400:flags=13;bytes=2048+vqend[log-1]+count/4;break;
+    case 0x1000:case 0x1100:{
+        if(w!=h || log>6)return JP_MEMORY_ARGUMENT;
+        const int mip=kind==0x1100;
+        static const unsigned compact[4]={128,128,256,1024};
+        static const unsigned compact_mip[4]={128,128,512,2048};
+        const size_t indices=count/4+(mip?vqend[log-1]:0);
+        codebook=mip?compact_mip[log-3]:compact[log-3];
+        /* The chunk's bounded size also distinguishes files tagged small
+         * VQ that carry a full book. A raw source uses the compact layout. */
+        if(available!=SIZE_MAX && available>=2048+indices)codebook=2048;
+        bytes=codebook+indices;
+        if(available!=SIZE_MAX && (available<bytes || available-bytes>31))return JP_MEMORY_SOURCE;
+        flags=mip?13:12;pad=2048-codebook;
+        type=(mip?0x400u:0x300u)|fmt;
+        break;
+    }
     case 0x500:flags=36;pixel=5;bytes=count/2;break;
     case 0x600:flags=37;pixel=5;bytes=off4[log]+count/2;break;
     case 0x700:flags=36;pixel=6;bytes=count;break;
@@ -77,14 +94,23 @@ static int describe(unsigned type,unsigned w,unsigned h,NJS_TEXINFO *out,size_t 
     if(w!=h && kind!=0x900 && kind!=0xd00 && kind!=0x500 && kind!=0x700)return JP_MEMORY_ARGUMENT;
     NJS_TEXINFO v={0};v.texsurface.Type=(type<<16)|KM_SURFACETYPE_TEXTURE;
     v.texsurface.BitDepth=KMI_BITDEPTH_16;v.texsurface.PixelFormat=pixel<<27;
-    v.texsurface.nWidth=w;v.texsurface.nHeight=h;v.texsurface.TextureSize=(Uint32)bytes;v.texsurface.fSurfaceFlags=flags;
-    *out=v;*input=bytes-pad;*prefix=pad;return JP_MEMORY_OK;
+    v.texsurface.nWidth=w;v.texsurface.nHeight=h;v.texsurface.TextureSize=(Uint32)(codebook?bytes+pad:bytes);v.texsurface.fSurfaceFlags=flags;
+    *out=v;*input=codebook?bytes:bytes-pad;*padding=pad;*book=codebook;return JP_MEMORY_OK;
 }
+
+static int valid_small_vq_indices(const void *source,size_t bytes,size_t book)
+{
+    if(!book || book==2048)return 1;
+    const unsigned char *indices=source;
+    for(size_t i=book;i<bytes;i++)if(indices[i]>=book/8)return 0;
+    return 1;
+}
+
 int jp_memory_raw_size(unsigned type,unsigned w,unsigned h,size_t *bytes)
 {
     if(!thread_ok())return JP_MEMORY_THREAD;
     if(!bytes)return fail(JP_MEMORY_ARGUMENT);
-    NJS_TEXINFO v;size_t n,pad;int rc=describe(type,w,h,&v,&n,&pad);
+    NJS_TEXINFO v;size_t n,pad,book;int rc=describe(type,w,h,SIZE_MAX,&v,&n,&pad,&book);
     if(rc)return fail(rc);
     *bytes=n;return JP_MEMORY_OK;
 }
@@ -96,7 +122,8 @@ static Sint32 rejected(unsigned n,unsigned gid,int reason)
  * payload header. Unknown chunks and GBIX must fit completely before skipping.
  * Explicit global indices also permit raw pixels (the original bitmap path).
  */
-static int parse(NJS_TEXINFO *info,unsigned explicit_index,unsigned *gid,NJS_TEXINFO *out,const void **payload,size_t *bytes,size_t *pad)
+static int parse(NJS_TEXINFO *info,unsigned explicit_index,unsigned *gid,NJS_TEXINFO *out,
+                 const void **payload,size_t *bytes,size_t *pad,size_t *book)
 {
     if(!info || !contains(info->texaddr,4))return JP_MEMORY_SOURCE;
     const unsigned char *p=(const unsigned char *)info->texaddr;
@@ -110,7 +137,7 @@ static int parse(NJS_TEXINFO *info,unsigned explicit_index,unsigned *gid,NJS_TEX
             if(tag==0x54525650){
                 if(length<8)return JP_MEMORY_SOURCE;
                 type=read32(p+8);w=read16(p+12);h=read16(p+14);
-                int rc=describe(type,w,h,out,bytes,pad);if(rc)return rc;
+                int rc=describe(type,w,h,length-8,out,bytes,pad,book);if(rc)return rc;
                 if(*bytes>(size_t)length-8)return JP_MEMORY_SOURCE;
                 *payload=p+16;break;
             }
@@ -121,10 +148,11 @@ static int parse(NJS_TEXINFO *info,unsigned explicit_index,unsigned *gid,NJS_TEX
             p+=8+(size_t)length;
         }
     }else{
-        int rc=describe(type,w,h,out,bytes,pad);if(rc)return rc;
+        int rc=describe(type,w,h,SIZE_MAX,out,bytes,pad,book);if(rc)return rc;
         if(!contains(p,*bytes))return JP_MEMORY_SOURCE;
         *payload=p;
     }
+    if(!valid_small_vq_indices(*payload,*bytes,*book))return JP_MEMORY_SOURCE;
     if(!indexed){
         while(njSearchTexList(_nj_texmemlist,_nj_texmemsize,_nj_user_globalIndex)>=0){
             if(!_nj_user_globalIndex)return JP_MEMORY_STATE;
@@ -173,8 +201,8 @@ Sint32 njLoadMemoryTexture(NJS_TEXLIST *list,Uint32 n)
     Sint32 index=indexed?njSearchTexList(_nj_texmemlist,_nj_texmemsize,gid):-1;
     if(gid==UINT32_MAX && indexed)return rejected(n,gid,JP_MEMORY_ARGUMENT);
     if(index>=0)return share(name,n,&_nj_texmemlist[index],bank);
-    NJS_TEXINFO info;const void *payload;size_t bytes,pad;
-    int rc=parse((NJS_TEXINFO *)name->filename,indexed,&gid,&info,&payload,&bytes,&pad);
+    NJS_TEXINFO info;const void *payload;size_t bytes,pad,book;
+    int rc=parse((NJS_TEXINFO *)name->filename,indexed,&gid,&info,&payload,&bytes,&pad,&book);
     if(rc)return rejected(n,gid,rc);
     if(info.texsurface.fSurfaceFlags&KM_SURFACEFLAGS_PALETTIZED){
         uint32_t palette_mode;
@@ -184,10 +212,16 @@ Sint32 njLoadMemoryTexture(NJS_TEXLIST *list,Uint32 n)
     index=njSearchTexList(_nj_texmemlist,_nj_texmemsize,gid);
     if(index>=0)return share(name,n,&_nj_texmemlist[index],bank);
     if(!jp_texture_can_enter(&name->texaddr,&info))return rejected(n,gid,JP_MEMORY_TEXTURE);
-    /* Insert the four-byte surface prefix missing from 16-bit PVR mip chains.
+    /* Insert the missing mip prefix or expand the VQ book before its indices.
      * Copy first, then enter the SDK record. Failure leaves no live binding. */
     void *normalized=NULL;const void *pixels=payload;
-    if(pad){normalized=calloc(1,bytes+pad);if(!normalized)return rejected(n,gid,JP_MEMORY_TEXTURE);memcpy((unsigned char *)normalized+pad,payload,bytes);pixels=normalized;}
+    if(pad){
+        normalized=calloc(1,bytes+pad);
+        if(!normalized)return rejected(n,gid,JP_MEMORY_TEXTURE);
+        memcpy(normalized,payload,book);
+        memcpy((unsigned char *)normalized+book+pad,(const unsigned char *)payload+book,bytes-book);
+        pixels=normalized;
+    }
     rc=jp_texture_copy_surface(&info,pixels,bytes+pad);free(normalized);
     if(rc)return rejected(n,gid,JP_MEMORY_TEXTURE);
     njEntryTexMemList(&name->texaddr,&info,gid,TEXMEM_LOADED,bank);

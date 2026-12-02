@@ -1,8 +1,11 @@
 """Verify native texture export and reviewed PNG import with synthetic art."""
 
 import argparse
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from unittest.mock import patch
@@ -14,10 +17,156 @@ import supir_texture_bridge as bridge
 import verify_hd_texture_catalog as fixture
 
 
+def verify_review(jobs, results, output, first, second, third):
+    review = output / 'batch-review.json'
+    catalog = TextureCatalog(output / 'batch-catalog')
+
+    def cli(action, *extra):
+        arguments = [bridge.__file__, action, '--jobs', str(jobs), '--result', str(results),
+                     '--review', str(review), *map(str, extra)]
+        stdout = StringIO()
+        with patch.object(sys, 'argv', arguments), redirect_stdout(stdout):
+            bridge.main()
+        return stdout.getvalue()
+
+    cli('batch-review')
+    manifest = json.loads(review.read_bytes())
+    assert len(manifest['entries']) == 3
+    assert all(entry['status'] == 'available' and entry['decision'] == 'pending'
+               for entry in manifest['entries'])
+    assert json.loads(cli('batch-import', '--catalog', catalog.directory)) == []
+    assert not catalog.directory.exists()
+    for entry in manifest['entries']:
+        entry['decision'] = 'rejected' if entry['identity'] == third.sha256 else 'approved'
+    review.write_text(json.dumps(manifest), encoding='utf-8')
+    approved_hash = bridge.sha(review)
+    try:
+        cli('batch-review')
+    except FileExistsError:
+        assert bridge.sha(review) == approved_hash
+    else:
+        raise AssertionError('A new review overwrote previous approvals')
+
+    # Simulate a regenerated yet valid output. A matching run receipt alone
+    # cannot replace the image that was actually checked during review.
+    source = results / second.sha256
+    rendered = source / 'output/texture_0.png'
+    run = source / 'run.json'
+    original_png, original_run = rendered.read_bytes(), run.read_bytes()
+    Image.new('RGB', (4, 4), (1, 2, 3)).save(rendered)
+    updated = json.loads(original_run) | {'output_sha256': bridge.sha(rendered)}
+    run.write_text(json.dumps(updated), encoding='utf-8')
+    catalog.install(first, 4, 4, bytes(64))
+    existing = bridge.sha(catalog.path(first))
+    try:
+        cli('batch-import', '--catalog', catalog.directory)
+    except ValueError as error:
+        assert 'approved result is unavailable or changed' in str(error)
+        assert bridge.sha(catalog.path(first)) == existing and not catalog.path(second).exists()
+    else:
+        raise AssertionError('A regenerated image bypassed its prior approval')
+    rendered.write_bytes(original_png)
+    run.write_bytes(original_run)
+
+    installed = json.loads(cli('batch-import', '--catalog', catalog.directory))
+    assert [entry['status'] for entry in installed] == ['installed', 'installed']
+    assert catalog.load(first) == (4, 4, bytes((128, 0, 0, 100)) * 16)
+    assert catalog.load(second) == (4, 4, bytes((0, 128, 0, 210)) * 16)
+    assert catalog.load(third) is None and bridge.sha(review) == approved_hash
+    prior_mtimes = [catalog.path(identity).stat().st_mtime_ns for identity in (first, second)]
+    reused = json.loads(cli('batch-import', '--catalog', catalog.directory))
+    assert [entry['status'] for entry in reused] == ['reused', 'reused']
+    assert [catalog.path(identity).stat().st_mtime_ns for identity in (first, second)] == prior_mtimes
+    return dict(pending_entries_excluded=True, rejected_entries_excluded=True,
+                prior_review_preserved=True, stale_approval_stopped_all_updates=True,
+                approved_alpha_preserved=True, identical_catalog_entries_reused=True)
+
+
+def verify_batch(output):
+    jobs, checkout, results = (output / name for name in ('batch-jobs', 'fixture-checkout', 'batch-results'))
+    jobs.mkdir()
+    checkout.mkdir()
+    # Run the bridge through a separate process with a controlled failure.
+    # This replacement entry point exercises the command contract without a model.
+    entry = checkout / 'test.py'
+    entry.write_text(
+        'import sys\n'
+        'from pathlib import Path\n'
+        'from PIL import Image\n'
+        'args = sys.argv\n'
+        'input_dir = Path(args[args.index("--img_dir") + 1])\n'
+        'save_dir = Path(args[args.index("--save_dir") + 1])\n'
+        'factor = int(args[args.index("--upscale") + 1])\n'
+        'with Image.open(input_dir / "texture.png") as image:\n'
+        '    assert image.mode == "RGB"\n'
+        '    if image.getpixel((0, 0))[1] and not Path("allow-green").exists():\n'
+        '        raise SystemExit("deliberate fixture failure")\n'
+        '    save_dir.mkdir()\n'
+        '    image.resize((image.width * factor, image.height * factor)).save(save_dir / "texture_0.png")\n',
+        encoding='utf-8')
+    first, second, third = (TextureIdentity(str(i) * 64, 2, 2) for i in (2, 3, 4))
+    for name, identity, color in (
+        ('a-red', first, (128, 0, 0, 100)),
+        ('b-green', second, (0, 128, 0, 210)),
+        ('c-blue', third, (0, 0, 128, 255)),
+    ):
+        bridge.prepare_job(identity, Image.new('RGBA', (2, 2), color), 2, jobs / name)
+    shutil.copytree(jobs / 'a-red', jobs / 'd-duplicate')
+    original_jobs = {f: bridge.sha(f) for f in jobs.glob('*/*')}
+    python = Path(sys.executable)
+
+    with patch.object(bridge, 'SUPIR_ENTRY_SHA256', bridge.sha(entry)):
+        first_run = bridge.run_batch(jobs, checkout, python, results)
+        assert [r['status'] for r in first_run] == ['generated', 'failed', 'generated']
+        attempt_log = Path(first_run[1]['attempt']) / 'result' / 'supir.log'
+        assert 'deliberate fixture failure' in attempt_log.read_text(encoding='utf-8')
+        assert not (results / second.sha256).exists()
+        assert [entry['status'] for entry in bridge.review_candidates(jobs, results)['entries']] == [
+            'available', 'missing', 'available']
+        prior_paths = [Path(r['output']) for r in (first_run[0], first_run[2])]
+        prior_files = {f: (bridge.sha(f), f.stat().st_mtime_ns) for f in prior_paths}
+
+        (checkout / 'allow-green').touch()
+        retry = bridge.run_batch(jobs, checkout, python, results)
+        assert [r['status'] for r in retry] == ['reused', 'generated', 'reused']
+        assert all((bridge.sha(f), f.stat().st_mtime_ns) == proof for f, proof in prior_files.items())
+        assert attempt_log.is_file()
+        assert all(r['status'] == 'reused' for r in bridge.run_batch(jobs, checkout, python, results))
+        assert all(r['status'] == 'failed' for r in bridge.run_batch(jobs, checkout, python, results, steps=31))
+        review_proof = verify_review(jobs, results, output, first, second, third)
+
+        damaged = Path(retry[1]['output'])
+        Image.new('RGB', (4, 4), (1, 2, 3)).save(damaged)
+        damaged_hash = bridge.sha(damaged)
+        next_run = bridge.run_batch(jobs, checkout, python, results)
+        assert [r['status'] for r in next_run] == ['reused', 'failed', 'reused']
+        assert bridge.sha(damaged) == damaged_hash and 'checksum' in next_run[1]['error']
+        assert all(bridge.sha(f) == checksum for f, checksum in original_jobs.items())
+
+        conflict = jobs / 'conflicting-red'
+        bridge.prepare_job(first, Image.new('RGBA', (2, 2), (0, 0, 0, 0)), 2, conflict)
+        try:
+            bridge.run_batch(jobs, checkout, python, output / 'conflicting-results')
+        except ValueError as error:
+            assert 'Conflicting jobs for texture' in str(error)
+            assert not (output / 'conflicting-results').exists()
+        else:
+            raise AssertionError('A conflicting texture identity was accepted')
+
+    return dict(unique_jobs=3, exact_duplicate_reused_once=True,
+                failure_did_not_stop_other_jobs=True, partial_result_retried=True,
+                completed_output_preserved=True, settings_mismatch_rejected=True,
+                damaged_output_rejected=True, conflicting_source_rejected=True,
+                original_jobs_sha256_unchanged=True, genuine_supir_inference=False,
+                catalog_review=review_proof)
+
+
 def verify(workspace, build, supir_reference, output):
     output.mkdir()
-    native_job = output / 'native-texture-job'
-    sample = output / 'reviewed-synthetic-result.png'
+    native_jobs = output / 'native-texture-jobs'
+    native_jobs.mkdir()
+    native_job = native_jobs / 'native-texture-job'
+    native_results = output / 'native-texture-results'
     exporting = False
 
     class ExportReader(FrameTextures):
@@ -36,8 +185,19 @@ def verify(workspace, build, supir_reference, output):
     class ImportedCatalog(TextureCatalog):
         def install(self, identity, width, height, rgba):
             assert bridge.read_job(native_job)[0] == identity
+            candidate = native_results / identity.sha256
+            sample = candidate / 'output/texture_0.png'
+            sample.parent.mkdir(parents=True, exist_ok=True)
             Image.frombytes('RGBA', (width, height), rgba).convert('RGB').save(sample)
-            bridge.import_replacement(native_job, sample, TextureCatalog(self.directory))
+            run = bridge.run_inputs(native_job, 'F', 30, 1234) | {'output_sha256': bridge.sha(sample)}
+            (candidate / 'run.json').write_text(json.dumps(run), encoding='utf-8')
+            review = bridge.review_candidates(native_jobs, native_results)
+            review['entries'][0]['decision'] = 'approved'
+            receipt = output / 'native-texture-review.json'
+            receipt.write_text(json.dumps(review), encoding='utf-8')
+            installed = bridge.install_reviewed_batch(native_jobs, native_results, receipt,
+                                                      TextureCatalog(self.directory))
+            assert installed[0]['identity'] == identity.sha256
 
     with patch.object(fixture, 'FrameTextures', ExportReader), patch.object(fixture, 'TextureCatalog', ImportedCatalog):
         fixture.verify(workspace, build, output / 'native-render-proof')
@@ -86,9 +246,11 @@ def verify(workspace, build, supir_reference, output):
                   job_sha256=bridge.sha(native_job / 'job.json'), alpha_preserved=True,
                   wrong_dimensions_preserved_catalog=True, genuine_supir_inference=False,
                   reviewed_png_kind='synthetic fixture',
+                  reviewed_batch_import_reached_gpu=True,
                   gpu_catalog_report_sha256=bridge.sha(output / 'native-render-proof/verification.json'),
                   bridge_sha256=bridge.sha(Path(bridge.__file__)),
-                  verifier_sha256=bridge.sha(Path(__file__).resolve()))
+                  verifier_sha256=bridge.sha(Path(__file__).resolve()),
+                  resumable_batch=verify_batch(output))
     evidence = json.dumps(result, indent=2)
     (output / 'verification.json').write_text(evidence + '\n', encoding='utf-8')
     print(evidence)

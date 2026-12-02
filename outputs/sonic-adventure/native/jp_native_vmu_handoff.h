@@ -11,13 +11,17 @@ enum jp_vmu_handoff_phase {
     JP_HANDOFF_READY,
     JP_HANDOFF_MOUNT_FAILED,
     JP_HANDOFF_EXPORTING,
-    JP_HANDOFF_EXPORT_FAILED
+    JP_HANDOFF_EXPORT_FAILED,
+    JP_HANDOFF_READING,
+    JP_HANDOFF_READ_READY,
+    JP_HANDOFF_READ_FAILED
 };
 
 enum {
     JP_HANDOFF_WRITE = 1,
     JP_HANDOFF_AUDIO = 2,
-    JP_HANDOFF_HIDDEN = 4
+    JP_HANDOFF_HIDDEN = 4,
+    JP_HANDOFF_WIDGET = 8
 };
 
 struct jp_vmu_handoff_info {
@@ -35,6 +39,12 @@ JP_VMU_API int jp_vmu_handoff_initialize(const wchar_t *directory);
  * terminated by this adapter. Check launch_error and child_exit separately. */
 JP_VMU_API int jp_vmu_handoff_start(const wchar_t *window_exe, uint32_t flags);
 JP_VMU_API int jp_vmu_handoff_poll(struct jp_vmu_handoff_info *out);
+
+/* Ask the active VMU window to close normally and return drive 0. The
+ * window keeps committed checkpoints and discards unsaved changes. Poll
+ * until ready or mount-failed, even if the window is still starting.
+ * Repeated requests for the same active window are safe. */
+JP_VMU_API int jp_vmu_handoff_request_return(void);
 
 /* Use after SDK shutdown, and only when no handoff is in flight. */
 JP_VMU_API int jp_vmu_handoff_shutdown(void);

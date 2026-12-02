@@ -43,6 +43,9 @@ def verify(exe):
         initial = card.read_bytes()
         check(len(initial) == 131072 and initial[PAGE:PAGE + SIZE] == bytes(SIZE),
               'fixture starts with one zero-filled save page')
+        run('--boot-held-legacy', message='Empty startup interrupt vector wrote to address zero.')
+        run('--boot-held', message='Held startup button wrote only the intended page.')
+        check(card.read_bytes() == initial, 'both held-button probes left the on-disk fixture untouched')
         run('--read', message='first=00; saved indicator=0')
         run('--reject', message='firmware error; flash page unchanged')
         check(card.read_bytes() == initial, 'unsupported firmware bank leaves the disk unchanged')
