@@ -1,0 +1,31 @@
+Windows display settings panel
+
+The standalone panel edits the renderer's native settings file. It offers
+output sizes through 7680×4320, aspect presets, 60/120/240 FPS limits, internal
+render scale, and texture preferences. The internal resolution updates as
+you change the output size, aspect ratio, or render scale.
+
+Texture Off selects the existing vertex-color path. It disables the HD control
+while retaining the prior preference for when textures are enabled. The quality
+and HD fields are saved for the texture asset pipeline. The renderer currently
+consumes the Texture Off or On state.
+
+To open the panel from the workspace in PowerShell, run the following command
+with the settings library built by the Windows settings diagnostic. See
+HOST_DISPLAY_SETTINGS.txt for the library build command.
+
+python -B outputs/sonic-adventure/jp_port_tools/host_display_panel.py --dll work/sonic-adventure/jp-native-display-settings-proof-v1/display_settings.dll --settings work/sonic-adventure/display-settings.bin
+
+Choose Save to apply changes to the file. Restore defaults fills the controls
+and waits for Save. Closing without saving preserves the existing file.
+
+The verifier exercised the real control callbacks on Python 3.14 and Tk 9.0.
+It saved and reopened an 8K/120 FPS profile, checked the internal resolution,
+verified both texture control states, and confirmed that unsaved defaults leave
+the file alone. It can also capture the panel on an interactive Windows desktop.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_display_panel.py --dll work/sonic-adventure/jp-native-display-settings-proof-v1/display_settings.dll --output work/sonic-adventure/jp-host-display-panel-local --screenshot
+
+Preserved test evidence is analysis/host_display_panel_verification.json.
+In-game menu integration remains unfinished. Whole-project completion remains
+approximately 10%.
