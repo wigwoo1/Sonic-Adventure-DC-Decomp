@@ -1,0 +1,24 @@
+Native host frame timing
+
+The host can schedule presentation at 60, 120, or 240 FPS independently of its
+chosen fixed simulation rate. The clock uses integer nanosecond arithmetic and
+retains fractional progress between calls. Changing FPS resets only the
+presentation schedule. The caller receives the full number of simulation steps
+due and can coalesce overdue presentations into a single frame.
+
+Verification on Windows with Clang 22.1.3 and C17 passed with -Wall -Wextra
+-Werror. The test compared 30,000 mixed elapsed-time samples against the exact
+expected cumulative counts and interpolation fractions. Additional checks
+covered changing FPS during a partial simulation step, reapplying the current
+setting, invalid rates, an uninitialized clock, and the largest elapsed input.
+
+To repeat the check from this workspace, run the following in PowerShell with
+Clang and LLD on PATH. The executable uses synthetic input and requires no game
+files.
+
+clang -std=c17 -O2 -Wall -Wextra -Werror -fuse-ld=lld outputs/sonic-adventure/native/host_frame_timing.c outputs/sonic-adventure/native/test_host_frame_timing.c -o "$env:TEMP/test_host_frame_timing.exe"
+& "$env:TEMP/test_host_frame_timing.exe"
+
+The timing component is isolated. Real frame delivery, Windows timer and event
+loop integration, measured FPS, interpolation consumers, and a settings menu
+remain unverified. The whole-project estimate remains approximately 10%.
