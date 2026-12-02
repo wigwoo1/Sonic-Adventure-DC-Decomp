@@ -1,0 +1,27 @@
+# Optional exact-time entry point for the pinned libevmu clock probe.
+function(add_host_vmu_cpu_timing)
+    set(core_dir "${CMAKE_SOURCE_DIR}/lib/source/hw")
+    set(generator "${HOST_VMU_CLOCK_NATIVE_DIR}/../jp_port_tools/generate_host_vmu_cpu_timing.py")
+    set(generated "${CMAKE_BINARY_DIR}/host_vmu_timed_cpu.c")
+    add_custom_command(OUTPUT "${generated}"
+        COMMAND "${HOST_VMU_TIMING_PYTHON}" -B "${generator}" "${core_dir}/evmu_cpu.c" "${generated}"
+        DEPENDS "${generator}" "${core_dir}/evmu_cpu.c"
+        VERBATIM)
+    add_custom_target(host_vmu_cpu_timing_source DEPENDS "${generated}")
+    add_dependencies(libLibElysianVMU host_vmu_cpu_timing_source)
+    set_source_files_properties("${generated}" TARGET_DIRECTORY libLibElysianVMU PROPERTIES GENERATED TRUE)
+    get_target_property(core_sources libLibElysianVMU SOURCES)
+    list(FIND core_sources "source/hw/evmu_cpu.c" cpu_index)
+    if(cpu_index EQUAL -1)
+        message(FATAL_ERROR "Expected libevmu CPU translation unit not found")
+    endif()
+    list(REMOVE_AT core_sources ${cpu_index})
+    list(APPEND core_sources "${generated}")
+    set_property(TARGET libLibElysianVMU PROPERTY SOURCES "${core_sources}")
+    target_include_directories(libLibElysianVMU PRIVATE "${core_dir}" "${HOST_VMU_CLOCK_NATIVE_DIR}")
+    if(TARGET host_vmu_clock_probe)
+        target_compile_definitions(host_vmu_clock_probe PRIVATE HOST_VMU_EXACT_TIMING=1)
+    endif()
+endfunction()
+
+cmake_language(DEFER CALL add_host_vmu_cpu_timing)

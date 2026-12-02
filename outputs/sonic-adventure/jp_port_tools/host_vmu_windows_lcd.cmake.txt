@@ -1,0 +1,16 @@
+# Load with host_vmu_core_windows.cmake.txt and host_vmu_cpu_timing.cmake.txt.
+function(add_host_vmu_windows_lcd)
+    get_filename_component(native_dir "${HOST_VMU_WINDOWS_LCD_SOURCE}" DIRECTORY)
+    add_executable(host_vmu_windows_lcd "${HOST_VMU_WINDOWS_LCD_SOURCE}"
+        "${native_dir}/host_vmu_card_bridge.c" "${native_dir}/host_vmu_clock.c"
+        "${native_dir}/host_vmu_audio.c" "${native_dir}/host_vmu_boot.c")
+    set_target_properties(host_vmu_windows_lcd PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON)
+    target_compile_options(host_vmu_windows_lcd PRIVATE -Wall -Wextra
+        -include "${HOST_VMU_WINDOWS_COMPAT_HEADER}")
+    target_compile_definitions(host_vmu_windows_lcd PRIVATE HOST_VMU_EXACT_TIMING=1)
+    target_link_libraries(host_vmu_windows_lcd PRIVATE libLibElysianVMU
+        "${HOST_VMU_CHECKPOINT_IMPORT_LIB}" "${HOST_VMU_AUDIO_IMPORT_LIB}" user32 gdi32)
+    target_link_options(host_vmu_windows_lcd PRIVATE -municode)
+endfunction()
+
+cmake_language(DEFER CALL add_host_vmu_windows_lcd)

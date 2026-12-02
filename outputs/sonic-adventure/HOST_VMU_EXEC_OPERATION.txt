@@ -1,0 +1,39 @@
+Atomic VMU executable installation and rewrite
+
+The Windows SDK adapter now stages executable installations and multiblock
+rewrites alongside the ordinary data-file save. The original asynchronous
+SDK commands still manage the filesystem and their callbacks. The storage
+adapter commits the complete image before the command reports success.
+If the commit fails, the old directory, allocation table and file bytes
+remain readable after remount. Early validation errors tested here leave
+the mount usable.
+
+The previous SDK build published partial executable changes during a
+successful installation. The comparison uses card hashes taken while the
+SDK command was still busy and from its progress and completion callbacks.
+In the updated build, readers observed the old image throughout the command
+and the new image in the success callback. Blocking disk replacement with
+a Windows reader produced the expected write error for both installation
+and rewrite. The previous card and file survived, staging files were cleaned
+up, and retries were readable through the original SDK file API.
+
+The 80 focused checks reproduced twice. The ordinary VMU data-file suite
+passed 28 save-completion checks and 225 filesystem checks. The 44-check
+round trip between the SDK and the separate VMU window also passed with
+the updated SDK build. All checks used synthetic cards and original test
+payloads.
+
+Reproduction
+Follow the SDK build recipe in HOST_VMU_SAVE_OPERATION.txt with a new
+output directory. The updated recipe links the executable operations in
+addition to the data-file operation. Run from the workspace root:
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_vmu_exec_operation.py PATH_TO_NEW_SDK_BUILD
+
+The earlier SDK binary and source snapshots are preserved in the original
+save-operation build directory. The new SDK binary remains local because
+it links upstream SDK code. See
+analysis/host_vmu_exec_operation_verification.json for hashes and checks.
+These tests cover executable file transactions. In-game Chao transfer
+and retail VMU compatibility remain unverified. Overall project completion
+remains approximately 10%.

@@ -1,0 +1,39 @@
+VMU clock scheduling and timing qualification
+
+The host clock consumes monotonic nanoseconds from its caller and advances
+the pinned VMU core in 4 ms quanta. It keeps fractional time and any queued
+work across host render frames. One call runs at most 16 quanta, equivalent
+to 64 ms of requested VMU time. Additional calls can drain a backlog with
+the same timestamp. A backward timestamp leaves the clock unchanged. A
+core update error ends the session to avoid retrying a partially run step.
+The caller supplies the timebase and owns the device on one thread.
+
+The Windows probe ran an original 16-bit counter program from emulated
+flash through the ordinary timed device update. It submitted two seconds of
+host time at 60, 120 and 240 FPS and on an irregular schedule with a 120 ms
+stall. At each oscillator setting, all four schedules finished with the
+same guest counter, program counter, 500 quanta and zero pending time.
+The probe also verified the catch-up limit, remainder and rejected time
+reversal. The pinned core and all 116 upstream tests built and passed.
+
+Clock mode   Nominal cycles   Guest cycles   Excess cycles
+RC                   146541         147095             554
+Quartz                 5461           5995             534
+
+The core finishes whole instructions and restarts its elapsed accumulator
+each update. The measured excess is about 0.38% for the RC mode and 9.8%
+for quartz. The result qualifies independence from the host render rate for
+these schedules, with absolute oscillator timing still open. The Windows
+LCD diagnostic still uses its previous timer-driven test steps. Retail
+program behavior, input sampling across backlogs, pause behavior and audio
+timing have not been measured here. No retail inputs were used.
+
+Reproduction
+Use the pinned Windows configuration in HOST_VMU_WINDOWS_CORE.txt. Append
+jp_port_tools/host_vmu_clock.cmake.txt to the CMake top-level include list
+with a semicolon in the same quoted argument. Set HOST_VMU_CLOCK_NATIVE_DIR
+to the absolute path of outputs/sonic-adventure/native. Build and run
+host_vmu_clock_probe and ElysianVmuTests with the LLVM-MinGW bin directory
+on PATH. The probe writes its counts to the command window. Results and
+hashes are in analysis/host_vmu_clock_verification.json. The mixed-dependency
+test executable stays local. Overall project completion stays around 10%.

@@ -1,0 +1,35 @@
+Windows VMU diagnostic window with audio
+
+Build the window using HOST_VMU_WINDOWS_LCD.txt. Use --sound to hear the
+diagnostic without a card, or --card PATH_TO_V2_TEST_CARD --sound to use
+a version 2 synthetic card. Z holds A and plays the higher tone, while X
+holds B and plays the lower tone. Releasing them stops the buzzer. F6
+toggles the diagnostic's mute, and F5 saves held buttons on a test card.
+A failed audio endpoint leaves the window and card features available.
+The original v1 cards retain their silent diagnostic path.
+
+An authored VMU ROM routine programs the timer and port registers when
+the test keys change the desired tone. A clock callback renders audio
+after each completed 4 ms quantum and sends 192 stereo frames to the
+existing Windows transport. Muting generates silence while still
+advancing the tone phase. Packets already queued may finish playing,
+and a full output queue drops audio without stopping emulation.
+
+The combined test used the real window's key message handler to start
+and switch tones, toggle mute, update the LCD and save a held button.
+The OS audio session was muted during both automated runs. Windows
+consumed all 2,304 generated stereo frames on each run. An independent
+check matched all PCM, including resumed phase, and verified the
+transport hash and every byte of the reopened card. The screenshot
+shows the A lamp, saved value 10 and the diagnostic mute control.
+
+Run this check against the built window and copied DLLs:
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_vmu_window_audio.py PATH_TO_EXE capture.bmp
+
+The 20 LCD frame checks, Windows timer check, 24 card checks, eight core
+timing scenarios and 116 upstream tests also passed. This work exercises
+a synthetic guest and does not verify original VMU audio, brief transitions
+inside a 4 ms quantum, or Chao integration. The mixed executable and
+screenshot remain local. See analysis/host_vmu_window_audio_verification.json
+for recorded results and hashes. Overall completion remains about 10%.

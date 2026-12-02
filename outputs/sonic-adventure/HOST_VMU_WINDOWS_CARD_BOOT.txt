@@ -1,0 +1,40 @@
+Direct launch from a formatted VMU card in the Windows window
+
+The native Windows VMU window now accepts --boot-card PATH_TO_CARD_DIRECTORY.
+The directory must contain VMU_A1.VMU in the layout described in
+HOST_VMU_BOOT.txt. A separate synthetic diagnostic card can still be opened
+with --card. Direct launch validates the formatted volume, finds its unique
+executable and starts it from the card's first flash bank. The guest controls
+the LCD directly. This mode opens the image as a read-only session and leaves
+F5 disabled. The shared lease still keeps the game and window from using the
+same card simultaneously.
+
+Use the arrows and Z, X, M, and S to send VMU inputs. The original BOOT-LAMP
+fixture draws one dark pixel near the upper-left while A is held with Z.
+The optional --sound switch routes the guest buzzer to the existing PCM
+transport. Boot-mode verification used the silent fixture. Guest-generated
+audio in this mode has yet to be exercised.
+
+Build host_vmu_windows_lcd with the settings in HOST_VMU_WINDOWS_LCD.txt.
+Include host_vmu_boot.cmake.txt as well and build host_vmu_boot_probe to
+generate the original formatted card. Put the matching checkpoint and audio
+DLLs beside the window and the checkpoint DLL beside the probe. From their
+build folder, start the original fixture as follows in PowerShell:
+
+New-Item -ItemType Directory .\boot-fixture
+.\host_vmu_boot_probe.exe --seed .\boot-fixture
+.\host_vmu_windows_lcd.exe --boot-card .\boot-fixture
+
+From the workspace root the repeatable verification command is:
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_vmu_window_boot.py PATH_TO_WINDOW_EXE PATH_TO_BOOT_PROBE capture.bmp
+
+Ten integration checks passed twice with matching captures. They covered
+Windows key input, the performance counter, read-only close, a relocated
+directory entry, malformed images and a busy card. The combined diagnostic
+audio regression, 20 LCD frame checks, 24 card checks, eight timing scenarios
+and 116 upstream tests also passed. Tests used an authored program and card.
+Retail VMU compatibility, writing from card-program sessions, and real Chao
+transfer remain unverified. The screenshot and mixed executable stay local.
+See analysis/host_vmu_window_boot_verification.json for results and hashes.
+Overall project completion remains about 10%.

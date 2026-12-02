@@ -1,0 +1,38 @@
+Windows VMU window with a shared diagnostic card
+
+Use the build steps in HOST_VMU_WINDOWS_LCD.txt. In PowerShell from the build
+directory, create a new folder for a synthetic card and run:
+
+New-Item -ItemType Directory .\test-card
+.\host_vmu_windows_lcd.exe --seed-card .\test-card
+.\host_vmu_windows_lcd.exe --card .\test-card
+
+Hold one or more diagnostic buttons and press F5 to save their current state.
+The window displays the last saved button value. Close the window to release
+the card, then reopen it with --card and look for the same saved value.
+"--inspect-card .\test-card" prints that value without opening the window.
+
+The diagnostic card uses the shared 128 KiB checkpoint format and is identified
+by an authored marker and exact test program. The loader rejects other images.
+Seeding refuses to replace an existing card. A synthetic ROM routine samples
+the VMU port and uses the guest CPU's flash-program instruction to write a complete
+128-byte page in the second bank. The Windows host commits only after the guest
+routine has returned and the page is verified. F5 is an explicit save. Closing
+the window releases the card. All code and data used here are original test inputs.
+
+Run the end-to-end verifier with the matching DLL beside the executable:
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_vmu_windows_lcd_card.py PATH_TO_EXE PATH_TO_CHECKPOINT_DLL
+
+The verifier covers a successful save and reread by an independent process,
+game-side ownership, a Windows lock that blocks replacement, an invalid card,
+and byte-for-byte preservation outside the written page. The 20 LCD frame
+checks and 116 upstream tests also passed. The upstream dataChanged diagnostic
+appears during flash programming. The diagnostic still uses timer-driven test
+steps. Chao transfer, authentic VMU timing and retail VMU boot are unfinished.
+
+The no-card source baseline remains under
+work/sonic-adventure/libevmu-win-lcd-v1/source-baseline, with its original
+verification hashes. Results for the new build and its client-area screenshot
+are recorded in analysis/host_vmu_windows_lcd_card_verification.json.
+Overall project completion remains approximately 10%.

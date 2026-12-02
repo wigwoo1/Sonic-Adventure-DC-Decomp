@@ -1,4 +1,4 @@
-"""Wire the existing VMU save command to a staged native card operation."""
+"""Wire VMU data and executable write commands to staged card operations."""
 
 import argparse
 import json
@@ -37,12 +37,19 @@ def build(workspace, upstream, baseline, operations, output):
         private_source.parent.mkdir(parents=True, exist_ok=True)
         raw = original.read_bytes()
         if original.name == 'external_vmscmd.c':
-            call = b'err = vmsfs_save_file('
-            assert raw.count(call) == 1
             prefix = (b'#include <sg_xpt.h>\n#include <shinobi.h>\n'
                       b'Sint32 jp_vmu_save_file_operation(Sint32, const char *, const void *,'
-                      b' Uint32, BUS_TIME *, Sint32);\n')
-            raw = prefix + raw.replace(call, b'err = jp_vmu_save_file_operation(', 1)
+                      b' Uint32, BUS_TIME *, Sint32);\n'
+                      b'Sint32 jp_vmu_save_exec_operation(Sint32, const char *, const void *,'
+                      b' Uint32, BUS_TIME *, Sint32);\n'
+                      b'Sint32 jp_vmu_rewrite_exec_operation(Sint32, const char *, const void *, Uint32, Uint32);\n')
+            for sdk, adapter_call in ((b'vmsfs_save_file', b'jp_vmu_save_file_operation'),
+                                      (b'vmsfs_save_exec_file', b'jp_vmu_save_exec_operation'),
+                                      (b'vmsfs_rewrite_exec_file', b'jp_vmu_rewrite_exec_operation')):
+                call = b'err = ' + sdk + b'('
+                assert raw.count(call) == 1, call
+                raw = raw.replace(call, b'err = ' + adapter_call + b'(', 1)
+            raw = prefix + raw
         private_source.write_bytes(raw)
         generated[name] = sha(private_source)
 
@@ -53,11 +60,15 @@ def build(workspace, upstream, baseline, operations, output):
     command_recipe = next(cmd for cmd in commands if str(output / 'external_vmscmd.c') in cmd)
     adapter_obj = output / 'jp_native_vmu_save_operation.obj'
     commands.append(command_recipe[:command_recipe.index('-c')] + ['-c', str(adapter), '-o', str(adapter_obj)])
+    host_recipe = next(cmd for cmd in commands if str(native / 'jp_native_fibers.c') in cmd)
+    handoff = native / 'jp_native_vmu_handoff.c'
+    handoff_obj = output / 'jp_native_vmu_handoff.obj'
+    commands.append(host_recipe[:host_recipe.index('-c')] + ['-c', str(handoff), '-o', str(handoff_obj)])
     link = [arg.replace(str(baseline), str(output)) for arg in proof['commands'][-1]['command']]
     store = [i for i, arg in enumerate(link) if Path(arg).name == 'vmu_store.obj']
     assert len(store) == 1
     assert sha(workspace / link[store[0]]) == proof['store_object_sha256']
-    link[store[0]:store[0]+1] = [str(operation_obj), str(adapter_obj)]
+    link[store[0]:store[0]+1] = [str(operation_obj), str(adapter_obj), str(handoff_obj)]
     commands.append(link)
 
     for index, command in enumerate(commands):
@@ -68,7 +79,9 @@ def build(workspace, upstream, baseline, operations, output):
         assert result.returncode == 0 and not log, log.decode(errors='replace')
     for name, checksum in proof['original_source_sha256'].items():
         assert sha(upstream / name) == checksum, name
-    for path in (adapter, Path(__file__).resolve()):
+    for path in (adapter, native / 'jp_native_vmu_transfer.h', handoff,
+                 native / 'jp_native_vmu_handoff.h', native / 'jp_native_vmu_handoff_internal.h',
+                 Path(__file__).resolve()):
         hashes[path.relative_to(workspace).as_posix()] = sha(path)
     dll = output / 'jp_native_vmu_fs.dll'
     result = dict(proof, commands=commands, DLL=str(dll), DLL_sha256=sha(dll),
@@ -76,7 +89,7 @@ def build(workspace, upstream, baseline, operations, output):
                   store_object_sha256=sha(operation_obj), sdk_baseline_sha256=sha(baseline_manifest),
                   vmu_operation_manifest_sha256=sha(operation_manifest), artifact_publishable=False)
     (output / 'build_verification.json').write_text(json.dumps(result, indent=2) + '\n')
-    print('VMU filesystem linked with whole-save transaction completion')
+    print('VMU filesystem linked with staged data saves and executable writes')
 
 
 if __name__ == '__main__':

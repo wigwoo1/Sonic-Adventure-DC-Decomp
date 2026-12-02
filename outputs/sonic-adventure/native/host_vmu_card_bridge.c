@@ -47,9 +47,9 @@ int host_vmu_card_attach(EvmuFlash *flash, uint32_t drive, struct host_vmu_card 
     return JP_VMU_OK;
 }
 
-int host_vmu_card_checkpoint(struct host_vmu_card *card)
+int host_vmu_card_checkpoint_prefix(struct host_vmu_card *card, size_t writable_bytes)
 {
-    if (!card)
+    if (!card || !writable_bytes || writable_bytes > CARD_BYTES)
         return JP_VMU_ARGUMENT;
 
     int status = jp_vmu_store_status();
@@ -60,11 +60,19 @@ int host_vmu_card_checkpoint(struct host_vmu_card *card)
     if (!GBL_RESULT_SUCCESS(EvmuFlash_readBytes(card->flash, 0, card->pending, &bytes)) ||
         bytes != CARD_BYTES)
         return HOST_VMU_FLASH_ERROR;
+    if (writable_bytes < CARD_BYTES &&
+        memcmp(card->base + writable_bytes, card->pending + writable_bytes, CARD_BYTES - writable_bytes))
+        return JP_VMU_FORMAT;
 
     status = jp_vmu_checkpoint_commit(card->drive, card->base, card->pending, CARD_BYTES);
     if (status == JP_VMU_OK)
         memcpy(card->base, card->pending, CARD_BYTES);
     return status;
+}
+
+int host_vmu_card_checkpoint(struct host_vmu_card *card)
+{
+    return host_vmu_card_checkpoint_prefix(card, CARD_BYTES);
 }
 
 int host_vmu_card_detach(struct host_vmu_card *card)

@@ -1,0 +1,41 @@
+Round-trip between the native Windows SDK filesystem and VMU window
+
+The local native SDK filesystem build created and formatted a new VMU
+card. It installed the authored SAVE-LAMP program with buSaveExecFile
+and stored separate test data with buSaveFile. The SDK released the card,
+and the window booted the executable directly from it. The guest wrote
+a VMU flash page through its firmware service and the window saved it
+on F5. The SDK then remounted the card and returned the preserved file
+and modified page through its original file APIs.
+
+The return trip used buRewriteExecFile to update that page through the
+SDK. A fresh guest execution read the revised value and drew the saved
+indicator. Both writers preserved every byte outside the chosen page.
+The SDK also reread the complete independent DATA file unchanged.
+
+The compatibility change accepts both encodings of the 128 KiB card
+capacity in the root metadata. The SDK formatter stores the last block
+index, 255. The libevmu formatter stores the block count, 256. Both
+forms keep the same FAT and directory bounds. The earlier build's
+source is preserved in the original boot build's source-baseline folder.
+
+All 44 handoff checks reproduced twice. They include real asynchronous
+SDK callbacks for mount, removal, format, load and save, an active
+ownership conflict, full and partial file loads, and binary comparison
+of the card. The 35 boot and 21 window-save checks, 225 SDK filesystem
+checks, 28 SDK save-completion checks and 116 emulator tests also passed.
+
+Reproduction
+Use the native SDK filesystem build from HOST_VMU_SAVE_OPERATION.txt.
+Build host_vmu_windows_lcd and host_vmu_guest_save_probe using
+HOST_VMU_WINDOW_GUEST_SAVE.txt. Place the matching DLLs beside the VMU
+executables. From the workspace root run:
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_vmu_sdk_handoff.py SDK_BUILD_DIRECTORY WINDOW_EXE FIXTURE_PROBE_EXE capture.bmp
+
+The test runs SDK filesystem calls and the separate VMU window on newly
+created synthetic cards. It does not boot the main game or qualify Chao
+export and import, retail VMU content, or regional compatibility. The
+locally linked SDK build, screenshot and card images stay local.
+See analysis/host_vmu_sdk_handoff_verification.json for hashes and individual
+checks. Overall project completion remains approximately 10%.

@@ -1,0 +1,36 @@
+Windows VMU buzzer and native audio verification
+
+An authored VMU program writes the emulated Timer 1 and port registers to
+start and stop two tones. The corrected CPU clock advances on 4 ms blocks.
+The host reads the buzzer's PCM at each block boundary, centers its waveform,
+resamples it to 48 kHz, and feeds stereo float PCM into the existing WASAPI
+transport. It retains resampling phase across consecutive blocks, including
+while muted. Stopped tones produce digital silence.
+
+The diagnostic emitted 200 ms near 455 Hz, 100 ms of silence, 200 ms near
+304 Hz, and another 100 ms of silence. Windows consumed all 28,800 stereo
+frames with the same PCM checksum in two runs. The test waited for the
+device stream clock and checked for clipping, discarded frames, and queued
+frames. The Windows test session was muted. The WAV is an export of the
+verified PCM and can be played separately. An independent sample checker
+validated every frame. All 116 upstream VMU tests passed.
+
+Reproduction
+Use the pinned Windows configuration in HOST_VMU_WINDOWS_CORE.txt and
+the timing overlay in HOST_VMU_CPU_TIMING.txt. The clock probe overlay is
+optional for this build. Append jp_port_tools/host_vmu_audio.cmake.txt to the
+same CMake top-level include list and set HOST_VMU_AUDIO_IMPORT_LIB to the
+qualified jp_native_audio.lib from JP_NATIVE_AUDIO.txt. Build
+host_vmu_audio_probe and ElysianVmuTests. Keep the MinGW bin directory on
+PATH and put the matching jp_native_audio.dll beside the executable.
+With a Windows audio endpoint available, run the following:
+
+host_vmu_audio_probe.exe vmubuzzer.f32
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_vmu_audio.py vmubuzzer.f32 vmubuzzer.wav
+
+This test exercises an original program and the real Windows transport.
+Tone changes within one 4 ms block are not resolved by the current renderer.
+Wiring audio into the window, retail VMU sound, audio and LCD synchronization
+during real gameplay, and Chao transfer remain unfinished. The sample and
+mixed-dependency executable stay local. Test hashes and results appear in
+analysis/host_vmu_audio_verification.json. Overall completion remains about 10%.

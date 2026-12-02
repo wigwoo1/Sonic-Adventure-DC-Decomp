@@ -1,0 +1,43 @@
+VMU CPU instruction timing correction
+
+The host timing build now carries time already spent on the last instruction
+into the next update. It measures this time in integer nanoseconds so it
+also survives a change of VMU oscillator. The resulting CPU may be ahead by
+the duration of the last instruction, but the same excess is deducted
+before the next instruction begins. For normal-speed host use, enable
+HOST_VMU_EXACT_TIMING on targets using host_vmu_clock.c with this overlay.
+
+Each schedule ran for two seconds at 60, 120 and 240 host FPS and on an
+irregular schedule that includes a 120 ms stall. All results matched within
+each oscillator mode, including the instruction carry. The directed test
+also repaid a one-instruction advance across a quartz-to-RC transition and
+checked that zero elapsed time did not execute an instruction.
+
+Oscillator   Original excess cycles   Corrected excess cycles   Final carry
+RC                              554                        2        18864 ns
+Quartz                          534                        2       605230 ns
+
+The count comparison uses the whole-cycle floor of the requested time. The
+probe reconstructed executed cycles from the final guest counter and program
+counter, and required the measured time to equal the requested two seconds
+plus the exact final carry. That carry was below two cycle periods in both
+modes. Eight schedule results matched in both runs. The 116 upstream tests
+and two separate authored guest arithmetic cases passed.
+
+Reproduction
+Follow HOST_VMU_CLOCK.txt, including its Windows clock CMake overlay. Append
+jp_port_tools/host_vmu_cpu_timing.cmake.txt to the top-level include list and
+set HOST_VMU_TIMING_PYTHON to the path of Python 3.10 or newer. Build and run
+host_vmu_clock_probe, host_vmu_windows_probe, and ElysianVmuTests. The generator
+checks the upstream source hash before generating an additional timing entry
+point inside the build tree. The original CPU update entry point remains
+available to upstream callers. The original dependency checkout and its
+notices stay intact. The earlier pre-correction source hashes are preserved
+under work/sonic-adventure/libevmu-win-clock-v1/source-baseline.
+
+The correction is verified at the device execution boundary. The Windows
+LCD window has yet to adopt this clock. Retail VMU boot, Chao transfer,
+sound timing and full-system timing remain unverified. The test executables
+and generated upstream translation unit stay local. See
+analysis/host_vmu_cpu_timing_verification.json for counts and hashes.
+Overall project completion remains approximately 10%.

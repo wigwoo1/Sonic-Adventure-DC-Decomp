@@ -1,0 +1,44 @@
+Opt-in guest saves from the Windows VMU card window
+
+Use --boot-card PATH_TO_CARD_DIRECTORY for the read-only session documented
+in HOST_VMU_WINDOWS_CARD_BOOT.txt. Use --boot-card-write PATH_TO_CARD_DIRECTORY
+to enable F5 checkpoints for a writable session. Closing the window releases
+the card without saving any later changes.
+
+The saved data comes from the guest program's flash write. F5 does not invoke
+a synthetic save routine or change guest program state. For a booted card
+the window checkpoints only while the CPU is back in flash bank 0. It rejects
+the entire update if any byte outside the executable's allocated file has
+changed. The existing checkpoint implementation checks the base image and
+atomically replaces the card under its exclusive lease. Files outside the
+program, allocation data and the previous card image stay protected by
+the prefix comparison, lease and disk commit checks.
+
+To reproduce with the authored SAVE-LAMP fixture, build host_vmu_windows_lcd
+as described in HOST_VMU_WINDOWS_LCD.txt and the separate
+host_vmu_guest_save_probe from HOST_VMU_GUEST_SAVE.txt. Place the matching
+checkpoint and audio DLLs next to the window, and the checkpoint DLL next to
+the probe. From the build folder run in PowerShell:
+
+New-Item -ItemType Directory .\save-fixture
+.\host_vmu_guest_save_probe.exe --seed .\save-fixture
+.\host_vmu_windows_lcd.exe --boot-card-write .\save-fixture
+
+Hold Z until the guest lights the save indicator, then release Z and press
+F5. After closing the window, the probe's --read option reports the same
+indicator from the saved card. To run the repeatable checks from the workspace:
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_vmu_window_guest_save.py PATH_TO_WINDOW_EXE PATH_TO_GUEST_SAVE_PROBE capture.bmp
+
+All 21 integration checks reproduced twice. The test verifies normal save,
+discard on close, contention, a Windows reader that blocks replacement,
+recovery after that reader exits, and rejection of a change outside the GAME
+file. It compares the page and every surrounding byte and reads the result
+with both the guest firmware and an independent game-side storage process.
+The previous window's LCD, timing, card-boot, diagnostic card and audio
+regressions also passed, along with 116 upstream VMU tests. This run used an
+authored fixture. Retail VMU compatibility and Chao transfer remain unverified.
+
+The screenshot and mixed test executable stay local. Results and hashes are
+in analysis/host_vmu_window_guest_save_verification.json. Overall completion
+remains approximately 10%.

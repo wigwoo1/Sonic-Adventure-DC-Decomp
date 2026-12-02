@@ -1,0 +1,37 @@
+Windows VMU LCD timing integration
+
+The Windows diagnostic window now advances its looping guest program from
+QueryPerformanceCounter. Its timer and keyboard events sample elapsed time.
+The host sends fixed 4 ms updates to the corrected CPU timing path, keeps
+sub-quantum time and carries final-instruction time across updates. Rendering
+reads the already-emulated LCD pixels. Render frequency does not supply
+the guest's time budget. This diagnostic selects the VMU's RC oscillator so
+the test lamps refresh within the normal desktop timer interval.
+
+New diagnostic cards have a v2 marker and the looping guest instructions.
+The previous v1 cards still open and save using their finite diagnostic
+program. The window does not migrate those images. When F5 is pressed, a
+separate synthetic ROM routine completes a flash page write before the host
+checkpoints it. The diagnostic loop then resumes from a known entry point.
+This explicit test save action is separate from the guest's timed main loop.
+
+Windows tests confirmed all 20 diagnostic LCD frames, the real performance
+counter and timer message path, the 24 shared card checks, the eight core
+timing scenarios, and all 116 upstream tests. The old executable created a v1
+card, the new executable saved it, and the old executable read the saved
+button value again. A new v2 card also saved and reopened. In both cases
+the save used the Windows F5 message path.
+
+Build and run using HOST_VMU_WINDOWS_LCD.txt. To capture the test screen
+with Left and A held after a save on a locally seeded v2 test card, run:
+
+host_vmu_windows_lcd.exe --card-test PATH_TO_SYNTHETIC_CARD_DIRECTORY capture.bmp
+
+The verifier creates separate temporary test cards. The timed window still
+uses the authored diagnostic, with real retail boot, game integration,
+audio synchronization and Chao transfer unverified. Keyboard events sample
+the current live state, with no historical input replay during long stalls.
+The earlier source snapshots and test outputs are preserved in the v1 build
+directories. See analysis/host_vmu_windows_lcd_timing_verification.json for
+hashes. The screenshot and mixed-dependency executable stay local.
+Overall project completion remains approximately 10%.

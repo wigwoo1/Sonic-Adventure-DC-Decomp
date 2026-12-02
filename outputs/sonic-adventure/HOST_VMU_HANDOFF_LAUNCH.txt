@@ -1,0 +1,40 @@
+Native VMU window launch and card return
+
+The Windows SDK adapter can release VMU A1, launch a separate VMU window,
+and reacquire the original card after the child exits. The game-side
+caller keeps pumping its own event loop and polls the handoff state.
+The adapter never waits for the full lifetime of the window in one call.
+If another process acquires the lease first, subsequent polls retry
+reclaiming the card. A failed Windows launch and a VMU boot error are
+reported separately. Both paths attempt to return the card to the SDK.
+
+Call jp_vmu_handoff_initialize with the card directory, then initialize
+the SDK and mount drive 0. After receiving a successful paired export
+completion, call jp_vmu_handoff_start on the owner thread outside the
+completion callback. Pass the VMU executable path and enable writable
+mode only for the intended card. Until the handoff is terminal, poll
+jp_vmu_handoff_poll and leave drive 0 under the adapter's control. A
+ready result means SDK file operations may resume. A mount failure
+reports the SDK status. The API is defined in jp_native_vmu_handoff.h.
+
+The verifier exported the authored guest and a companion DATA file,
+launched the actual window, sent its Z and F5 messages, closed it and
+observed the SDK remount the card and read the saved guest data.
+It also verified queuing, ownership contention, missing-executable
+launch failure and rejection by a child that had no GAME file.
+Both runs passed all 21 checks. The paired export, SDK filesystem,
+ordinary save and executable-write regressions passed 25, 225, 28
+and 80 checks respectively.
+
+Reproduction
+Build the SDK DLL using HOST_VMU_SAVE_OPERATION.txt with a new output
+folder. Build the window and fixture using HOST_VMU_WINDOW_GUEST_SAVE.txt.
+Keep the LLVM-MinGW bin directory on PATH. From the workspace root run:
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_vmu_handoff_launch.py SDK_BUILD_DIRECTORY WINDOW_EXE FIXTURE_PROBE_EXE
+
+Tests start a hidden window with authored inputs and work only on
+temporary cards. The native linked SDK DLL stays local. Integration
+into the main game's menus or Chao Garden remains unfinished. See
+analysis/host_vmu_handoff_launch_verification.json for hashes and checks.
+Overall project completion remains approximately 10%.

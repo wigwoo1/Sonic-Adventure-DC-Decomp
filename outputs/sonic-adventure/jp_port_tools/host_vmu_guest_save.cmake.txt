@@ -1,0 +1,14 @@
+# Load with the base Windows and corrected CPU timing overlays.
+function(add_host_vmu_guest_save_probe)
+    set(native "${HOST_VMU_CLOCK_NATIVE_DIR}")
+    add_executable(host_vmu_guest_save_probe "${native}/host_vmu_guest_save_probe.c"
+        "${native}/host_vmu_boot.c" "${native}/host_vmu_card_bridge.c" "${native}/host_vmu_clock.c")
+    set_target_properties(host_vmu_guest_save_probe PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON)
+    target_compile_options(host_vmu_guest_save_probe PRIVATE -Wall -Wextra
+        -include "${HOST_VMU_WINDOWS_COMPAT_HEADER}")
+    target_compile_definitions(host_vmu_guest_save_probe PRIVATE HOST_VMU_EXACT_TIMING=1)
+    target_link_libraries(host_vmu_guest_save_probe PRIVATE libLibElysianVMU "${HOST_VMU_CHECKPOINT_IMPORT_LIB}")
+    target_link_options(host_vmu_guest_save_probe PRIVATE -municode)
+endfunction()
+
+cmake_language(DEFER CALL add_host_vmu_guest_save_probe)

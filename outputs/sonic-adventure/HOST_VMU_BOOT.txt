@@ -1,0 +1,38 @@
+Windows VMU direct boot from a formatted card
+
+The standalone Windows boot probe creates a genuine formatted VMU card with
+a GAME file and a separate DATA file. Both contain authored test data. A
+second process attaches the disk-backed card using the existing checkpoint
+DLL. The loader checks the root and system directory layout, identifies
+the unique executable directory entry, and checks its contiguous allocation
+chain and VMS header before it changes the CPU state.
+
+The VMU resets and starts at flash bank 0, address 0. The guest's own reset
+vector jumps to its main routine. The probe confirms that the routine writes
+a marker to guest RAM, lights an LCD pixel on A press, and clears it on release
+using the corrected clock. The program is read directly from the formatted
+card image. The loader does not upload the program into a separate code buffer.
+
+All 35 checks passed twice. Moving the executable directory entry still
+allowed boot. Fault cases covered missing and duplicate executable entries,
+invalid volume metadata, broken or cyclic allocation links, invalid VMS
+metadata, and a truncated image. The fixture comparison checked disk bytes
+before and after each case. All 116 upstream VMU tests also passed.
+
+Reproduction
+Use the pinned Windows core setup in HOST_VMU_WINDOWS_CORE.txt. Add
+host_vmu_cpu_timing.cmake.txt and host_vmu_boot.cmake.txt to the top-level
+include list. Use the timing overlay variables in HOST_VMU_CPU_TIMING.txt
+and point HOST_VMU_CHECKPOINT_IMPORT_LIB at the authored checkpoint import
+library from HOST_VMU_CARD_BRIDGE.txt. Build host_vmu_boot_probe and copy
+the matching jp_native_vmu_store.dll next to it. From the workspace root run:
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_vmu_boot.py PATH_TO_PROBE_EXE
+
+The loader supports a standard 256-block layout and one contiguous
+bank-0 GAME file. It uses the emulated BIOS initialization and enters
+the program directly, without a firmware menu. Its validation covers the executable chain and metadata used at launch. The tests cover only the original fixture. The Windows LCD window
+does not yet use this direct-boot path. Retail VMU programs, gameplay and
+Chao transfer remain unverified. This test is command-line only. See
+analysis/host_vmu_boot_verification.json for results and hashes. Overall
+completion remains about 10%.

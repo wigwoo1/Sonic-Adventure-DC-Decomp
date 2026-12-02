@@ -1,0 +1,40 @@
+Atomic SDK export of an executable and companion data
+
+The native Windows SDK build exposes jp_vmu_queue_card_export. It places
+one normal asynchronous executable-install command in the SDK queue. On
+its existing filesystem worker, the host opens one staged card operation
+and runs the SDK's original executable install and companion data save.
+Both are verified by the SDK. The host commits the card once and returns the
+overall result to the original command dispatcher. The caller gets one
+BUD_OP_SAVEEXECFILE completion for the pair.
+
+Call from the SDK owner thread after mounting the card. Supply the two
+distinct file names, two block-aligned byte buffers, their block counts,
+and the SDK timestamp. Names and timestamp are copied at queue time.
+Keep the buffers alive and the card attached until completion. A second
+request on a busy drive is rejected. On failure after either operation
+has changed the SDK's working state, remount before retrying. The file on
+disk remains the previous card until the whole pair commits.
+
+All 25 focused checks reproduced twice. A child process was terminated
+inside an actual SDK progress callback during a pending export. The next
+owner reacquired the card and saw the old file and neither staged file.
+The other checks forced the companion file to run out of space after
+the executable had been staged, and blocked the final image replacement
+using a Windows reader. Both left the old image unchanged. The successful
+retry installed both files, preserved an unrelated file and booted the
+authored executable in the VMU. All 225 SDK filesystem, 28 data-file save,
+80 executable-write and 44 SDK/window handoff regression checks passed.
+
+Reproduction
+Build the native SDK DLL using HOST_VMU_SAVE_OPERATION.txt with a new output
+directory. Build host_vmu_guest_save_probe using HOST_VMU_GUEST_SAVE.txt and
+keep the LLVM-MinGW bin directory on PATH. From the workspace root run:
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_vmu_transfer.py SDK_BUILD_DIRECTORY FIXTURE_PROBE_EXE
+
+This qualifies an atomic storage operation for a synthetic program and
+companion file. The test used only authored program and data inputs.
+The SDK-linked research DLL remains local. See
+analysis/host_vmu_transfer_verification.json for hashes and results.
+Overall project completion remains about 10%.

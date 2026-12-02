@@ -1,0 +1,46 @@
+Native Windows VMU LCD and keyboard diagnostic
+
+The native window displays the 48×32 LCD of the pinned libevmu core. Windows
+key messages feed eight virtual gamepad buttons. An authored VMU program
+reads the button register and updates indicator lamps through guest writes to
+both LCD memory banks. Windows GDI reads the resulting LCD pixels and draws
+them at integer scale. Losing keyboard focus releases all VMU buttons.
+
+Use Arrow keys for direction, Z for A, X for B, M for Mode, and S for Sleep.
+The upper row of lamps shows Up, Down, Left and Right. The lower row shows
+A, B, Mode and Sleep. The title identifies this window as a diagnostic.
+Running with no arguments uses an embedded synthetic program in memory.
+The window uses a Windows timer to sample the monotonic performance counter.
+The corrected VMU clock runs the test program in bounded time increments.
+See HOST_VMU_WINDOWS_LCD_TIMING.txt for integration checks and scope.
+
+Reproduction
+Use the pinned Windows toolchain and base CMake settings in
+HOST_VMU_WINDOWS_CORE.txt and the two clock overlays and variables from
+HOST_VMU_CPU_TIMING.txt. Append jp_port_tools/host_vmu_windows_lcd.cmake.txt
+to the CMake top-level include list using a semicolon in the same quoted
+argument. Set HOST_VMU_WINDOWS_LCD_SOURCE to the absolute path of
+native/host_vmu_windows_lcd.c. Set HOST_VMU_CHECKPOINT_IMPORT_LIB to the
+absolute path of the authored checkpoint import library described in
+HOST_VMU_CARD_BRIDGE.txt. Set HOST_VMU_AUDIO_IMPORT_LIB to the qualified
+audio import library from JP_NATIVE_AUDIO.txt. Build host_vmu_windows_lcd
+and copy the matching jp_native_vmu_store.dll and jp_native_audio.dll beside
+it. Keep the LLVM-MinGW bin directory on PATH. For optional sound and its
+controls, see HOST_VMU_WINDOW_AUDIO.txt. For direct launch from a formatted
+card, see HOST_VMU_WINDOWS_CARD_BOOT.txt.
+Launch the executable for the keyboard diagnostic, or use its test mode:
+
+host_vmu_windows_lcd.exe --self-test test-frame.bmp
+
+Test mode sends Windows messages to the same native window and renders its
+client area into an offscreen Windows bitmap. It compares every scaled LCD
+pixel for 20 frames covering neutral input, each key press and release,
+paired input, resizing and focus loss. The capture shows Left and A held.
+The upstream test executable passed all 116 tests and still reports its
+known dataChanged diagnostic. Source and results are in this workspace.
+The mixed-dependency executable and captured bitmap are local test artifacts.
+
+The original no-card run's evidence is in
+analysis/host_vmu_windows_lcd_verification.json. The card-backed run and
+regressions are in HOST_VMU_WINDOWS_LCD_CARD.txt.
+Overall completion remains approximately 10%.

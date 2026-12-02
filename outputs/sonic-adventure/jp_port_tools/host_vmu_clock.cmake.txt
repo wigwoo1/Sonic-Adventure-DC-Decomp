@@ -1,0 +1,12 @@
+# Load with host_vmu_core_windows.cmake.txt on Windows.
+function(add_host_vmu_clock_probe)
+    add_executable(host_vmu_clock_probe
+        "${HOST_VMU_CLOCK_NATIVE_DIR}/host_vmu_clock.c"
+        "${HOST_VMU_CLOCK_NATIVE_DIR}/host_vmu_clock_probe.c")
+    set_target_properties(host_vmu_clock_probe PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON)
+    target_compile_options(host_vmu_clock_probe PRIVATE -Wall -Wextra
+        -include "${HOST_VMU_WINDOWS_COMPAT_HEADER}")
+    target_link_libraries(host_vmu_clock_probe PRIVATE libLibElysianVMU)
+endfunction()
+
+cmake_language(DEFER CALL add_host_vmu_clock_probe)

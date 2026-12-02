@@ -18,6 +18,10 @@ int host_vmu_card_attach(EvmuFlash *flash, uint32_t drive, struct host_vmu_card 
  * retrying. A stale card needs reconciliation by the caller. */
 int host_vmu_card_checkpoint(struct host_vmu_card *card);
 
+/* Checkpoint only when all bytes beyond the writable prefix match the last
+ * committed image. A mismatch rejects the entire transaction. */
+int host_vmu_card_checkpoint_prefix(struct host_vmu_card *card, size_t writable_bytes);
+
 /* Release the drive and consume the handle on success. Uncommitted edits
  * remain in flash and are discarded on the next successful attach. */
 int host_vmu_card_detach(struct host_vmu_card *card);

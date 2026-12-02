@@ -1,0 +1,39 @@
+Guest-initiated firmware save on a formatted VMU card
+
+This native Windows probe boots SAVE-LAMP, an authored test program stored
+in a formatted card's GAME entry. The guest supplies the address and data
+to the emulated firmware's flash services by switching from flash execution
+to a firmware entry point. The guest returns to flash, checks the write
+status and reads the page back through the firmware. The data appears in
+guest RAM and drives a pixel on the LCD.
+
+An A press writes a 128-byte page at 0x500. All 128 bytes must match the
+guest-generated sequence. A B press requests an unsupported bank and
+verifies the firmware returns an error and leaves the page intact. The
+host checkpoints the card only on an explicit test commit, after the guest
+has returned and reread its page. Discard leaves the on-disk image intact.
+A new process boots the program again and reads the saved indicator from
+the card. The independent game-side storage API also reads the same image.
+
+All 23 checks reproduced twice. They include a busy card, an actual Windows
+reader that prevents card replacement, recovery after the reader exits,
+exact preservation outside the changed page, and a fresh guest read.
+All 116 upstream VMU tests passed. The tests used no retail inputs.
+
+Reproduction
+Use the pinned Windows core configuration in HOST_VMU_BOOT.txt. Use the
+host_vmu_guest_save.cmake.txt overlay to build host_vmu_guest_save_probe
+with host_vmu_cpu_timing.cmake.txt and host_vmu_core_windows.cmake.txt.
+Use the same build variables and matching checkpoint DLL. The test probe
+recognizes the authored SAVE-LAMP fixture and checks its executable bytes.
+From the workspace root run:
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_vmu_guest_save.py PATH_TO_PROBE_EXE
+
+The probe supports --seed, --read, --reject, --discard, and --commit when
+given a separate synthetic card directory. This establishes the firmware
+save path and a shared-storage handoff for the authored guest. The Windows
+window's direct-boot mode stays read-only. Retail firmware behavior, retail
+VMU programs and Chao export/play/import remain unverified. Test evidence
+and hashes are in analysis/host_vmu_guest_save_verification.json.
+Overall project completion remains approximately 10%.

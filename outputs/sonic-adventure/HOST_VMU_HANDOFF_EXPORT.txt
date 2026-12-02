@@ -1,0 +1,25 @@
+Pollable VMU export and window handoff
+
+After initializing the VMU storage and mounting drive 0, the caller can
+queue the guest executable, companion data and window path together using
+jp_vmu_handoff_export in jp_native_vmu_transfer.h. The owner thread calls
+jp_vmu_handoff_poll from its event loop, outside SDK callbacks. Polling
+advances the export and starts the separate window after the paired save
+commits. Keep other operations on drive 0 suspended during the handoff.
+The READY state means SDK access has been restored.
+
+EXPORT_FAILED reports the SDK error in filesystem_status or a handoff
+error in storage_status. If the export fails, the SDK keeps ownership of
+the card and the window stays closed. Follow the SDK's remount procedure
+if it invalidated its filesystem view after a rolled-back write. Windows
+launch and guest boot errors continue to use the existing handoff fields.
+
+Reproduction
+
+Follow HOST_VMU_HANDOFF_LAUNCH.txt to build the local SDK DLL, window and
+authored fixture. Run its verification command with --automatic appended.
+Run it without the option to check the original manual handoff. The
+automatic verifier tests an over-capacity export, then launches the
+window on a successful save and checks the guest's change after remount.
+It uses temporary cards and an authored fixture. The linked SDK DLL is
+for local verification. The game menu still needs to call this API.
