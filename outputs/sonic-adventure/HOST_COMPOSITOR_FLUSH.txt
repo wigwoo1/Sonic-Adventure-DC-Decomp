@@ -1,0 +1,36 @@
+Windows compositor synchronization after a presentation sample
+
+PresentMon 2.6.0 was downloaded from its upstream release and checked against
+the GitHub asset SHA-256 digest. Its target-PID smoke test returned exit code
+6 and reported access denied when starting the Windows event trace. The
+session was not elevated and did not have Performance Log Users membership.
+No PresentMon frame trace was captured. The executable stays local.
+
+The fallback test uses Microsoft's documented DwmFlush call after each
+timed sample. It reads swapchain statistics immediately before and after
+that call. No compositor flush executes during the timed submission loop.
+
+Backbuffer    Successful flushes    Wait range       Refresh timestamp advanced
+1920×1080     6 of 6                3.5–13.7 ms       6 of 6
+3840×2160     6 of 6                3.2–22.2 ms       6 of 6
+7680×4320     6 of 6               59.3–110.7 ms      6 of 6
+
+At 8K the reported present counter advanced by two or three during each
+flush. These snapshots verify compositor progress and the delay of this
+diagnostic operation on the current desktop. They do not prove how many
+individual frames reached the monitor, physical refresh, or input latency.
+The runtime has no new compositor wait. Overall project estimate is 10%.
+
+The existing Windows renderer build was hash checked before the test. All
+18 queue and simulation samples and four aspect/pixel checks passed.
+Use the previously qualified statistics and settings builds from the
+workspace to repeat the test.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_compositor_flush.py --workspace . --build work/sonic-adventure/jp-native-window-statistics-v1 --settings-build work/sonic-adventure/jp-host-display-runtime-proof-v1 --output work/sonic-adventure/jp-host-compositor-flush-local
+
+Raw timings and hashes are in analysis/host_compositor_flush_verification.json.
+
+PresentMon release and compositor timing references
+https://github.com/GameTechDev/PresentMon/releases/tag/v2.6.0
+https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmflush
+https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgiswapchain-getframestatistics
