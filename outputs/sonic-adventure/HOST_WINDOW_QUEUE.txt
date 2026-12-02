@@ -1,0 +1,39 @@
+Optional D3D11 frame queue control
+
+The renderer exposes opt-in access to the maximum-frame-latency value on the
+D3D11 device behind its swapchain. The limit is shared by windows on that
+device. The normal renderer does not change the limit during startup or
+presentation. Zero requests a system reset. The test host returned zero
+after that request and three on a fresh device. The controlled comparison
+therefore sets three explicitly and restores it after each group.
+
+Windows accepted the following submissions per second, rounded to the
+nearest whole number.
+
+Output         One-frame limit    Three-frame limit    Eight-frame limit
+1920×1080      240                240                  240
+3840×2160      151–152            235–240              234–240
+7680×4320       45–46              58–59                63–68
+
+The benchmark ran each combination twice, reversed both sweep orders and used
+1920×1080 internal rendering, a 1280×720 desktop client, texture sampling off,
+and a 240 FPS submission target. The build passed with warnings treated as
+errors. Invalid arguments, reset, readback and restoration were checked.
+All 18 samples maintained the 60 Hz simulation with at most one step per
+callback. The four existing aspect and pixel comparisons passed.
+
+The eight-frame limit accepted more 8K submissions in these short trials.
+The measurements do not establish a benefit for display refresh or input
+latency. The limit of three remains the default. This is a synthetic renderer
+test. No playable build is available. Overall project estimate is 10%.
+
+Run from the workspace with the qualified tearing and settings builds.
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_window_queue.py --workspace . --baseline work/sonic-adventure/jp-native-window-tearing-v1 --output work/sonic-adventure/jp-native-window-queue-local
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_window_queue.py --workspace . --build work/sonic-adventure/jp-native-window-queue-local --settings-build work/sonic-adventure/jp-host-display-runtime-proof-v1 --output work/sonic-adventure/jp-host-window-queue-local
+
+Raw measurements and build hashes are in analysis/host_window_queue_verification.json.
+The local synthetic renderer DLL is outside the existing research archive.
+
+Microsoft reference for DXGI device queue limits
+https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgidevice1-setmaximumframelatency
