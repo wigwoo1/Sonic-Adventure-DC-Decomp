@@ -3,6 +3,8 @@
 import argparse
 import ctypes as C
 from pathlib import Path
+import subprocess
+import sys
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -47,8 +49,11 @@ class DisplayPanel:
     FRAME_RATES = ('60', '120', '240')
     TEXTURES = ('Off', '25%', '50%', '75%', '100%')
 
-    def __init__(self, window, store):
+    def __init__(self, window, store, preview=None):
         self.store = store
+        self.window = window
+        self.preview = preview
+        self.preview_process = None
         settings = store.load()
         window.title('Display settings')
         window.resizable(True, False)
@@ -92,6 +97,9 @@ class DisplayPanel:
         actions.grid(row=12, column=0, columnspan=2, sticky='ew')
         self.reset_button = ttk.Button(actions, text='Restore defaults', command=self.reset)
         self.reset_button.pack(side='left')
+        if preview is not None:
+            self.preview_button = ttk.Button(actions, text='Open preview', command=self.open_preview)
+            self.preview_button.pack(side='left', padx=(8, 0))
         self.save_button = ttk.Button(actions, text='Save', command=self.save)
         self.save_button.pack(side='right')
         ttk.Button(actions, text='Close', command=window.destroy).pack(side='right', padx=(0, 8))
@@ -156,20 +164,56 @@ class DisplayPanel:
         result = self.store.save(self.selected())
         if result == 0:
             self.status.set('Settings saved.')
+            return True
         elif result == 1:
             self.status.set('These settings cannot be saved. Check the selected resolution and aspect ratio.')
         else:
             self.status.set('Could not save settings. The previous file is preserved.')
+        return False
+
+    def open_preview(self):
+        if self.preview_process is not None or not self.save():
+            return
+        try:
+            self.preview_process = subprocess.Popen(self.preview)
+        except OSError:
+            self.status.set('Could not start the display preview.')
+            return
+        self.preview_button.state(['disabled'])
+        self.status.set('Preview opened. Save to apply changes.')
+        self.window.after(250, self.check_preview)
+
+    def check_preview(self):
+        code = self.preview_process.poll()
+        if code is None:
+            self.window.after(250, self.check_preview)
+            return
+        self.preview_process = None
+        self.preview_button.state(['!disabled'])
+        self.status.set('Preview closed.' if code == 0 else 'Preview exited with an error. See the console.')
+
+
+def preview_command(dll, settings, build, catalog):
+    script = Path(__file__).with_name('host_display_preview.py').resolve()
+    return [sys.executable, '-B', str(script), '--build', str(build.resolve()),
+            '--settings-dll', str(dll.resolve()), '--settings', str(settings.resolve()),
+            '--catalog', str(catalog.resolve()), '--watch']
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dll', required=True, type=Path, help='Native display settings library')
     parser.add_argument('--settings', required=True, type=Path, help='Settings file to edit')
+    parser.add_argument('--preview-build', type=Path, help='Enable the renderer preview button')
+    parser.add_argument('--catalog', type=Path, help='Local HD catalog for the preview')
     args = parser.parse_args()
+    if (args.preview_build is None) != (args.catalog is None):
+        parser.error('--preview-build and --catalog must be supplied together')
+    command = (preview_command(args.dll, args.settings, args.preview_build, args.catalog)
+               if args.preview_build is not None else None)
     window = tk.Tk()
     try:
-        DisplayPanel(window, SettingsStore(args.dll.resolve(), args.settings.resolve()))
+        DisplayPanel(window, SettingsStore(args.dll.resolve(), args.settings.resolve()), command)
     except (OSError, ValueError) as error:
         window.withdraw()
         messagebox.showerror('Display settings', str(error), parent=window)

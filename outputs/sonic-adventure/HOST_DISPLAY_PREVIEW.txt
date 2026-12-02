@@ -15,21 +15,35 @@ $renderer = "$work/jp-native-window-waitable-v1"
 $settingsDll = "$work/jp-host-display-runtime-proof-v1/host_display_runtime_settings.dll"
 $settings = "$work/display-preview-settings.bin"
 $catalog = "$work/display-preview-catalog"
-python -B outputs/sonic-adventure/jp_port_tools/host_display_panel.py --dll $settingsDll --settings $settings
-python -B outputs/sonic-adventure/jp_port_tools/host_display_preview.py --build $renderer --settings-dll $settingsDll --settings $settings --catalog $catalog
+python -B outputs/sonic-adventure/jp_port_tools/host_display_panel.py --dll $settingsDll --settings $settings --preview-build $renderer --catalog $catalog
 
-Save your choices in the panel and close it before opening the preview.
-Close the preview window to return to PowerShell. Reopen it after saving
-changes. With no catalog entry, HD uses the original authored texture.
+Choose your settings and click Open preview. This saves your choices and
+opens the DirectX window. Use Save to apply changes while it runs. Close
+the DirectX window to reopen the preview from the panel. With no catalog
+entry, HD uses the original authored texture.
 Texture Off draws the green vertex color and skips texture sampling.
 
-To apply changes while the preview is open, add --watch to its command.
-Open the display panel in a second PowerShell window with the same settings
-path and click Save. The preview applies a complete save between frames
+To start the preview directly from PowerShell, run:
+
+```powershell
+python -B outputs/sonic-adventure/jp_port_tools/host_display_preview.py --build $renderer --settings-dll $settingsDll --settings $settings --catalog $catalog --watch
+```
+
+The preview applies a complete save between frames
 and rereads its HD catalog. After installing a reviewed replacement, click
 Save again even if the settings values are the same. If the file is
 temporarily unreadable or damaged, the preview keeps its active settings
 and checks for a readable save again.
+If a live resize is refused while the existing renderer remains usable,
+the preview restores the window bounds and keeps its previous active
+settings. Choose another resolution and click Save to try again.
+The regression test simulates the resize refusal on a real DirectX
+window. See analysis/host_display_preview_resize_recovery_verification.json.
+
+Run verify_host_display_panel.py with --dll, --preview-build and --output
+to check the panel's launch and live save workflow. Add --screenshot to
+capture the panel. Results are in
+analysis/host_display_panel_live_preview_verification.json.
 
 Add --export-jobs DIR to export the authored checkerboard as a local SUPIR
 job. Use the workflow in HOST_SUPIR_TEXTURE_BRIDGE.txt to install a reviewed
@@ -71,10 +85,20 @@ game's retail message IDs or English dialogue timing.
 To play dialogue with a cue, add a voice field such as
 `"voice": "voices/line-one.wav"` to its JSON entry and pass --audio-dll
 to the preview. Use 48 kHz PCM16 mono or stereo WAVs inside the track
-folder. Each clip can last up to five seconds and must fit inside its
-cue's tick range. The track can preload up to 40 seconds of unique WAVs.
+folder. For a local ADX clip, use a voice value such as
+`"voice": "voices/line-one.adx"` and pass
+--voice-ffmpeg PATH_TO_FFMPEG.exe along with --audio-dll. FFmpeg decodes
+the ADX into 48 kHz stereo in memory. The preview can combine WAV and ADX
+in one track. FFmpeg is an optional local dependency and stays out of the
+research archive.
+
+Each clip can last up to five seconds and must fit inside its cue's tick
+range. An ADX input can occupy up to 1 MiB. The track can preload up to
+40 seconds of unique clips.
 The preview sends each clip to WASAPI once. If a delayed tick enters a
 cue late, playback starts at the corresponding frame within the clip.
+The voiced preview prepares its first frame before starting the playback
+clock. Its audio report records this preparation time as startup_render_ns.
 With voiced cues loaded, the audio stream plays dialogue. Add --mute-audio
 to test playback without playing it through speakers. You can display the
 same subtitle track silently by omitting --audio-dll.
@@ -179,6 +203,14 @@ Run verify_host_preview_voices.py with --build, --settings-dll,
 --audio-dll and --output to check voice timing and exact PCM in a muted
 WASAPI session at all three FPS targets. Results are in
 analysis/host_display_preview_voices_verification.json.
+
+Run verify_host_preview_adx.py with the same flags and add --ffmpeg
+PATH_TO_FFMPEG.exe. The test uses synthetic 22.05 kHz mono ADX, 44.1 kHz
+stereo ADX and 48 kHz mono WAV. It checks that WASAPI consumes the expected
+PCM bytes at the three pacing targets, including any samples skipped for
+late cues. Results are in analysis/host_display_preview_adx_verification.json.
+Repeated startup timing checks are in
+analysis/host_display_preview_voice_startup_verification.json.
 
 Run verify_host_preview_vmu.py with the qualified renderer, settings and
 input DLLs, plus the VMU filesystem DLL, window and authored fixture probe.

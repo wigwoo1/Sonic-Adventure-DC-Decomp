@@ -6,10 +6,12 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import time
 import tkinter as tk
+from unittest.mock import patch
 
 from build_native_aspect_window import sha
-from host_display_panel import DisplayPanel, SettingsStore
+from host_display_panel import DisplayPanel, SettingsStore, preview_command
 
 
 def capture(window, path):
@@ -36,7 +38,69 @@ try {{
                    env=dict(os.environ, SA_DISPLAY_PANEL_CAPTURE=str(path)), check=True, timeout=15)
 
 
-def verify(dll, output, screenshot):
+def verify_preview(dll, build, output, screenshot):
+    settings = output / 'live preview settings.bin'
+    image = output / 'live-preview.png'
+    store = SettingsStore(dll, settings)
+    command = preview_command(dll, settings, build, output / 'local catalog')
+    command.extend(['--seconds', '4', '--capture', str(image)])
+    window = tk.Tk()
+    panel = DisplayPanel(window, store, command)
+    panel.values['resolution'].set('640 × 480')
+    panel.values['aspect'].set('16:9')
+    panel.changed()
+    process = None
+    stdout, stderr = output / 'preview-stdout.json', output / 'preview-stderr.txt'
+    launch = subprocess.Popen
+    try:
+        with stdout.open('wb') as reports, stderr.open('wb') as notices:
+            with patch('host_display_panel.subprocess.Popen',
+                       side_effect=lambda args: launch(args, stdout=reports, stderr=notices)) as start:
+                panel.preview_button.invoke()
+                process = panel.preview_process
+                assert process is not None and store.load().output_width == 640
+                assert panel.preview_button.instate(['disabled'])
+                panel.preview_button.invoke()
+                assert start.call_count == 1
+
+        deadline = time.monotonic() + 12
+        while 'Preview is watching' not in stderr.read_text(encoding='utf-8'):
+            assert process.poll() is None and time.monotonic() < deadline, stderr.read_text(encoding='utf-8')
+            window.update()
+            time.sleep(0.025)
+        panel.values['aspect'].set('4:3')
+        panel.values['render'].set('25%')
+        panel.values['fps'].set('120')
+        panel.values['texture'].set('Off')
+        panel.changed()
+        assert panel.summary.get() == 'Internal resolution 160 × 120'
+        panel.save_button.invoke()
+        assert store.load().texture_percent == 0
+        if screenshot:
+            capture(window, output / 'display-panel-live.png')
+        assert process.wait(timeout=12) == 0, stderr.read_text(encoding='utf-8')
+        deadline = time.monotonic() + 2
+        while panel.preview_process is not None and time.monotonic() < deadline:
+            window.update()
+            time.sleep(0.025)
+        assert panel.preview_process is None and panel.preview_button.instate(['!disabled'])
+    finally:
+        if process is not None and process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
+        window.destroy()
+
+    report = json.loads(stdout.read_bytes())
+    assert report['settings_reloads'] == 1
+    assert report['settings'] == dict(output=[640, 480], fps=120, texture_percent=0, hd_enabled=False)
+    assert report['content'] == [0, 0, 640, 480] and report['render_size'] == [160, 120]
+    assert report['texture_bindings'] == report['sampler_bindings'] == 0
+    return dict(preview=report, duplicate_launch_prevented=True, button_reenabled_on_close=True,
+                preview_image_sha256=sha(image),
+                panel_image_sha256=sha(output / 'display-panel-live.png') if screenshot else None)
+
+
+def verify(dll, output, screenshot, preview_build=None):
     output.mkdir()
     if screenshot:
         C.WinDLL('user32').SetProcessDPIAware()
@@ -92,6 +156,8 @@ def verify(dll, output, screenshot):
                   settings_library_sha256=sha(dll), settings_file_sha256=sha(settings),
                   panel_sha256=sha(Path(__file__).with_name('host_display_panel.py')),
                   verifier_sha256=sha(Path(__file__)))
+    if preview_build is not None:
+        result['live_preview'] = verify_preview(dll, preview_build, output, screenshot)
     evidence = json.dumps(result, indent=2)
     (output / 'verification.json').write_text(evidence + '\n', encoding='utf-8')
     print(evidence)
@@ -102,5 +168,7 @@ if __name__ == '__main__':
     parser.add_argument('--dll', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--screenshot', action='store_true')
+    parser.add_argument('--preview-build', type=Path)
     args = parser.parse_args()
-    verify(args.dll.resolve(), args.output.resolve(), args.screenshot)
+    verify(args.dll.resolve(), args.output.resolve(), args.screenshot,
+           args.preview_build.resolve() if args.preview_build is not None else None)

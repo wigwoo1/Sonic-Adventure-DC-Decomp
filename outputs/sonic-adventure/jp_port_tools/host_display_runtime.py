@@ -14,6 +14,10 @@ I, P, Q, S, U = C.c_int, C.c_void_p, C.c_uint64, C.c_size_t, C.c_uint32
 JP_GPU_BUDGET, JP_GPU_ALLOCATION = 7, 8
 
 
+class OutputResizeError(RuntimeError):
+    pass
+
+
 @dataclass(frozen=True)
 class Presentation:
     content: tuple
@@ -79,7 +83,7 @@ class DisplayRuntime:
         if size != (width.value, height.value):
             failure = Failure()
             if self.resize(self.window, *size, C.byref(failure)) != 0:
-                raise RuntimeError(f'Could not resize the output window ({failure.hresult:#x})')
+                raise OutputResizeError(f'Could not resize the output window ({failure.hresult:#x})')
         if not self.set_fps(C.byref(self.clock.timing), pending.fps):
             raise RuntimeError('Could not update the frame rate limit')
         self.settings = pending

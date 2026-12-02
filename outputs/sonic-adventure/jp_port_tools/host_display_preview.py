@@ -3,6 +3,7 @@
 import argparse
 from contextlib import ExitStack, contextmanager
 import ctypes as C
+from ctypes import wintypes as W
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import time
 
 from hd_texture_catalog import TextureCatalog
 from host_display_panel import SettingsStore
+from host_display_runtime import OutputResizeError
 from host_subtitles import SubtitleGeometry, SubtitleTrack
 from host_vmu_round_trip import VmuRoundTrip
 from host_voice_cues import VOICE_QUEUE_FRAMES, VoiceTimeline, load_voices
@@ -26,6 +28,7 @@ from verify_native_texture_quality import checkerboard_frame
 
 PAD_A, PAD_START, PAD_LEFT, PAD_RIGHT = 4, 8, 64, 128
 AXIS_DEAD_ZONE, POSITION_SCALE = 16, 512
+RESTORE_WINDOW_FLAGS = 0x0004 | 0x0010  # SWP_NOZORDER | SWP_NOACTIVATE
 
 
 class SettingsWatch:
@@ -33,10 +36,21 @@ class SettingsWatch:
 
     def __init__(self, path):
         self.path = path
+        self.hwnd = None
+        user = C.WinDLL('user32', use_last_error=True)
+        self.get_rect = bind(user, 'GetWindowRect', W.BOOL, W.HWND, C.POINTER(W.RECT))
+        self.set_pos = bind(user, 'SetWindowPos', W.BOOL, W.HWND, W.HWND, I, I, I, I, U)
         self.revision = self.file_revision()
         self.reported_error = None
         self.next_check = 0
         self.reloads = 0
+        self.rejected_resizes = 0
+
+    def window_bounds(self):
+        rect = W.RECT()
+        if not self.get_rect(self.hwnd, C.byref(rect)):
+            raise C.WinError(C.get_last_error())
+        return rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top
 
     def file_revision(self):
         try:
@@ -64,7 +78,20 @@ class SettingsWatch:
                 print(f'Display settings reload deferred. {error}', file=sys.stderr, flush=True)
                 self.reported_error = problem
             return
-        display.apply(pending)
+        bounds = self.window_bounds()
+        try:
+            display.apply(pending)
+        except OutputResizeError as error:
+            # The DXGI resize failed with the old buffer still active. Restore the window chrome.
+            if (self.window_bounds() != bounds and
+                    not self.set_pos(self.hwnd, None, *bounds, RESTORE_WINDOW_FLAGS)):
+                raise C.WinError(C.get_last_error()) from error
+            self.revision = revision
+            self.reported_error = None
+            self.rejected_resizes += 1
+            print(f'Display resize rejected. Previous settings remain active. {error}',
+                  file=sys.stderr, flush=True)
+            return
         self.revision = revision
         self.reported_error = None
         self.reloads += 1
@@ -154,7 +181,8 @@ def open_display(renderer, frames, store, catalog):
 
 def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=None, jobs=None, *,
                 watch=False, motion=False, seconds=None, input_dll=None, input_source=None,
-                audio_dll=None, mute_audio=False, vmu_config=None, subtitle_track=None, subtitle_font=None):
+                audio_dll=None, mute_audio=False, vmu_config=None, subtitle_track=None, subtitle_font=None,
+                voice_ffmpeg=None):
     if input_dll is not None and not motion:
         raise ValueError('Windows input requires the moving triangle preview.')
     if vmu_config is not None and input_dll is None:
@@ -165,7 +193,7 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
     if subtitle_track is not None:
         font = subtitle_font or Path(os.environ['SystemRoot']) / 'Fonts' / 'segoeui.ttf'
         subtitles = SubtitleGeometry(SubtitleTrack(subtitle_track), font)
-    clips = load_voices(subtitles.track) if audio_dll is not None and subtitles is not None else {}
+    clips = load_voices(subtitles.track, voice_ffmpeg) if audio_dll is not None and subtitles is not None else {}
     if audio_dll is not None and input_dll is None and not clips:
         raise ValueError('Preview audio requires a voiced subtitle track or Windows input.')
     vmu = VmuRoundTrip.from_config(vmu_config) if vmu_config is not None else None
@@ -186,6 +214,7 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
     input_summary = None
     audio_summary = None
     voices = None
+    startup_render_ns = None
 
     def advance(steps):
         nonlocal simulation_steps
@@ -198,6 +227,9 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
     with (checkerboard_frame(frames) as (source, frame),
           open_display(renderer, source.dll, store, catalog) as session, ExitStack() as cleanup):
         display, video = session
+        hwnd = preview_window_handle() if watch or input_dll is not None else None
+        if watcher is not None:
+            watcher.hwnd = hwnd
         triangle = MovingTriangle(TriangleQueue(source.dll), display) if motion else None
         if triangle is not None:
             cleanup.callback(triangle.close)
@@ -211,7 +243,7 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
             else:
                 cue = ResetCue(audio)
         if input_dll is not None:
-            device = cleanup.enter_context(WindowsInput(input_dll, preview_window_handle(), input_source))
+            device = cleanup.enter_context(WindowsInput(input_dll, hwnd, input_source))
             controls = PreviewControls(device, cue, vmu.start if vmu is not None else None)
 
         def acquire():
@@ -225,6 +257,11 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
             exported = display.capture_texture_jobs(frame.value, config, jobs)
             if not exported or any(row['status'] not in ('exported', 'reused') for row in exported):
                 raise RuntimeError(f'Could not export the preview texture job ({exported})')
+        if voices is not None:
+            # Prepare the first caption, frame, and GPU state before any cue goes live.
+            warm_start = time.perf_counter_ns()
+            display.render(acquire(), config)
+            startup_render_ns = time.perf_counter_ns() - warm_start
         if not display.clock_rebase(C.byref(display.clock)):
             raise RuntimeError('Could not start the preview sample clock')
         origin, frequency = display.clock.last_counter, display.clock.frequency
@@ -291,8 +328,11 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
         report['input'] = input_summary
     if audio_summary is not None:
         report['audio'] = dict(audio_summary, worker_closed=audio.closed)
+    if startup_render_ns is not None:
+        report['audio']['startup_render_ns'] = startup_render_ns
     if watcher is not None:
         report['settings_reloads'] = watcher.reloads
+        report['settings_resize_rejections'] = watcher.rejected_resizes
     if vmu is not None:
         if vmu.active:
             print('Waiting for the VMU widget to return the card.', file=sys.stderr, flush=True)
@@ -324,6 +364,7 @@ if __name__ == '__main__':
     parser.add_argument('--motion', action='store_true', help='move the authored triangle at a fixed simulation rate')
     parser.add_argument('--input-dll', type=Path, help='control the moving triangle using the Windows input DLL')
     parser.add_argument('--audio-dll', type=Path, help='play local subtitle voices or the triangle reset cue')
+    parser.add_argument('--voice-ffmpeg', type=Path, help='FFmpeg executable for local ADX voice clips')
     parser.add_argument('--mute-audio', action='store_true', help='mute this preview audio session')
     parser.add_argument('--vmu-config', type=Path, help='open a local VMU widget when Start is pressed')
     parser.add_argument('--subtitle-track', type=Path, help='display a local UTF-8 subtitle timeline')
@@ -339,6 +380,8 @@ if __name__ == '__main__':
         parser.error('--export-jobs requires the textured checkerboard preview')
     if args.mute_audio and args.audio_dll is None:
         parser.error('--mute-audio requires --audio-dll')
+    if args.voice_ffmpeg is not None and (args.audio_dll is None or args.subtitle_track is None):
+        parser.error('--voice-ffmpeg requires --audio-dll and --subtitle-track')
     if args.subtitle_font is not None and args.subtitle_track is None:
         parser.error('--subtitle-font requires --subtitle-track')
     try:
@@ -346,7 +389,8 @@ if __name__ == '__main__':
                              args.catalog.resolve(), args.presents, args.capture, args.export_jobs, watch=args.watch,
                              motion=args.motion, seconds=args.seconds, input_dll=args.input_dll,
                              audio_dll=args.audio_dll, mute_audio=args.mute_audio, vmu_config=args.vmu_config,
-                             subtitle_track=args.subtitle_track, subtitle_font=args.subtitle_font)
+                             subtitle_track=args.subtitle_track, subtitle_font=args.subtitle_font,
+                             voice_ffmpeg=args.voice_ffmpeg)
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f'{error}\n')
     print(json.dumps(report, indent=2))

@@ -58,12 +58,12 @@ class SubtitleTrack:
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f'Subtitle cue {index} needs a relative voice file path.')
         path = Path(value)
-        if path.is_absolute() or path.anchor or '..' in path.parts or path.suffix.lower() != '.wav':
-            raise ValueError(f'Subtitle cue {index} needs a WAV inside the track folder.')
+        if path.is_absolute() or path.anchor or '..' in path.parts or path.suffix.lower() not in ('.wav', '.adx'):
+            raise ValueError(f'Subtitle cue {index} needs a WAV or ADX inside the track folder.')
         root = track.parent.resolve()
         resolved = (root / path).resolve()
         if not resolved.is_relative_to(root):
-            raise ValueError(f'Subtitle cue {index} needs a WAV inside the track folder.')
+            raise ValueError(f'Subtitle cue {index} needs a WAV or ADX inside the track folder.')
         return resolved
 
     def cue_at(self, tick):
