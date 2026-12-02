@@ -1,0 +1,38 @@
+DXGI submission and display statistics
+
+The Windows renderer has an opt-in query for DXGI submission counts, refresh
+counters and the timestamp of the most recent refresh sample. It returns a
+separate result for a disjoint interval after swapchain creation or resizing.
+The caller's output remains intact if the query fails or is disjoint. The
+normal render and presentation paths do not make this query.
+
+The Windows build passed with warnings treated as errors. All 18 comparison
+samples retained the existing fixed-step and accepted-Present counter checks.
+The four aspect and pixel comparisons passed. The verifier also checked
+invalid query arguments, disjoint intervals and unchanged failure outputs.
+
+The test sampled a fixed window at 1080p, 4K and 8K backbuffer sizes and
+compared queue limits of one, three and eight. DXGI's submitted count
+generally tracked accepted Presents. Its refresh side often returned stale
+data, even when the API succeeded. In five of six 8K samples, both endpoint
+queries succeeded but the refresh timestamp did not advance, despite
+25–55 accepted submissions. The remaining 8K sample crossed a disjoint
+interval. Some 4K readings used a timestamp more than seven seconds old.
+
+The sampled desktop therefore gives no trustworthy displayed-FPS or input
+latency result from this API. The verifier's polling is included in the
+timed harness, and those timing samples cannot be compared directly with the
+unmodified presentation benchmark. The test uses an authored synthetic
+triangle. There is no verified gameplay result. Overall project estimate is 10%.
+
+Run from the workspace with the qualified queue and settings builds.
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_window_statistics.py --workspace . --baseline work/sonic-adventure/jp-native-window-queue-v1 --output work/sonic-adventure/jp-native-window-statistics-local
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_window_statistics.py --workspace . --build work/sonic-adventure/jp-native-window-statistics-local --settings-build work/sonic-adventure/jp-host-display-runtime-proof-v1 --output work/sonic-adventure/jp-host-window-statistics-local
+
+Raw data and hashes are in analysis/host_window_statistics_verification.json.
+The local diagnostic renderer DLL is outside the existing research archive.
+
+Microsoft references for DXGI frame statistics
+https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgiswapchain-getframestatistics
+https://learn.microsoft.com/en-us/windows/win32/api/dxgi/ns-dxgi-dxgi_frame_statistics
