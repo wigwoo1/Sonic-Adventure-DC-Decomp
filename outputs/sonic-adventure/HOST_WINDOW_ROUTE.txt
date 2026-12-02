@@ -1,0 +1,34 @@
+Windows renderer and desktop adapter diagnostics
+
+The renderer can query the adapter of its actual swapchain device and compare
+its DXGI LUID with the adapter that exposes the window's desktop monitor.
+The desktop lookup matches the window's HMONITOR against attached outputs
+enumerated across adapters. Zero or multiple matches leave ownership unknown.
+No device selection or presentation policy changes during this query.
+
+On this Windows session, the NVIDIA GeForce RTX 5070 Laptop GPU was both the
+rendering adapter and the unique DXGI owner of DISPLAY1 at 320×240, 3840×2160,
+and 7680×4320 backbuffer sizes. The desktop rectangle was 1463×914 in this
+process's desktop coordinates. These results verify the route reported by
+DXGI for this session. They do not measure compositor copies, scanout, or an
+8K monitor mode. Using a different render adapter is unsupported as a remedy
+for the measured presentation limit on this session.
+
+The warnings-as-errors build passed. Both invalid-argument checks and all four
+aspect and pixel comparisons passed. The existing nonblocking test also passed
+with the same 8K backbuffer hash as before. The two nonblocking runs accepted
+14 and 17 Presents and executed 60 individual simulation steps each. A low
+accepted frame count remains reproducible on the same adapter.
+
+Run from the project workspace with the previous qualified local builds.
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_window_route.py --workspace . --baseline work/sonic-adventure/jp-native-try-present-v1 --output work/sonic-adventure/jp-native-window-route-local
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_window_route.py --workspace . --build work/sonic-adventure/jp-native-window-route-local --output work/sonic-adventure/jp-host-window-route-local
+
+Evidence is in analysis/host_window_route_verification.json and
+analysis/host_window_route_present_regression.json. The overall project
+estimate remains 10%. These checks use an authored synthetic triangle.
+
+Microsoft DXGI device and desktop output references
+https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgidevice-getadapter
+https://learn.microsoft.com/en-us/windows/win32/api/dxgi/ns-dxgi-dxgi_output_desc
