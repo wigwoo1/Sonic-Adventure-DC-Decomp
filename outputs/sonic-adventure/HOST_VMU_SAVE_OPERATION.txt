@@ -1,0 +1,38 @@
+Whole-card commit before VMU file-save completion
+
+The native filesystem research build now wraps its ordinary asynchronous
+file-save command in one staged VMU operation. The existing filesystem
+still writes and verifies its own blocks. The host commits the staged card
+image before returning the result to the existing command dispatcher.
+Completion callbacks and the last-error query therefore receive the result
+of the actual disk commit. Other filesystem commands retain their existing
+storage path.
+
+If committing the card fails, the host discards the staged image, returns
+a write error and invalidates the affected filesystem mount. A remount
+loads the previous committed metadata and data. The original filesystem
+still reports its own early validation errors.
+
+The Windows compiler accepted the build with warnings treated as errors.
+Twenty-eight focused checks and all 225 existing filesystem checks passed
+on the same DLL. The focused tests observed the old card bytes at every
+write and verify progress callback. The success callback observed the
+committed card. A real Windows reader denied replacing the image during
+an overwrite. The callback and last-error query reported the same write
+error, the disk remained byte-for-byte unchanged, and no staging file
+survived. The test then remounted, loaded the previous file, retried the
+overwrite, and verified the new payload through a real file load.
+
+This applies to the ordinary VMU file-save command in the local filesystem
+build. It does not qualify the Chao export/import sequence, VMU program
+execution, desktop widget or any retail save. Overall project estimate
+remains approximately 10%.
+
+Run from the workspace with the pinned local SDK checkout and verified
+filesystem and VMU operation builds.
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_vmu_save_operation.py --workspace . --upstream work/sonic-adventure/reshaped-sonic-adventure-review --baseline work/sonic-adventure/jp-native-vmu-fs-v7 --operations work/sonic-adventure/jp-native-vmu-operation-v1 --output work/sonic-adventure/jp-native-vmu-save-operation-local
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_vmu_save_operation.py --workspace . --build work/sonic-adventure/jp-native-vmu-save-operation-local --output work/sonic-adventure/jp-native-vmu-save-operation-proof-local
+
+Test details are in analysis/host_vmu_save_operation_verification.json.
+The generated SDK files, linked DLL and synthetic card files remain local.
