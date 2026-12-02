@@ -1,0 +1,43 @@
+VMU core allocation diagnostics and host class lifetime
+
+LeakSanitizer identified allocations from repeated signal registration
+and LCD naming in the pinned libevmu and libgimbal build. The two modes of
+the authored probe exercise the same device creation, synthetic guest
+execution, and release. The second mode holds references to five class
+objects for the whole run and releases them after the last VMU session.
+That keeps these classes from being recreated for every VMU.
+
+Each mode completed 32 warmup sessions and 256 measured sessions. Separate
+Linux x86-64 runs collected glibc live-heap counters and LeakSanitizer
+allocation stacks. All synthetic guest checks passed. Both LeakSanitizer
+runs returned the configured leak exit code.
+
+Measurement                               Default    Held class references
+Live-heap growth after warmup             201,392 B   16,512 B
+LeakSanitizer total at process exit       131,616 B   20,944 B
+Leak stacks through GblSignal_install     110,208 B        0 B
+Leak stacks through GblObject_setName      13,824 B   13,824 B
+
+The remaining name allocation points to EvmuLcd construction and
+GblObject_setName. It accounts for 288 allocations in each mode. The
+other process-exit allocations have not been classified. Holding the
+class references is measured here as a mitigation. It does not make
+the core ready for production embedding. A native Windows build remains
+unverified. No retail inputs were used. The overall estimate is 10%.
+
+Use the pinned Linux checkout from HOST_VMU_CORE_PROBE.txt with a GCC
+toolchain that supplies standalone LeakSanitizer. Run from the workspace.
+
+cmake -S work/sonic-adventure/libevmu-local -B work/sonic-adventure/libevmu-release-local -DCMAKE_BUILD_TYPE=Release -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES="$PWD/outputs/sonic-adventure/jp_port_tools/host_vmu_core_release_probe.cmake.txt" -DHOST_VMU_RELEASE_PROBE_SOURCE="$PWD/outputs/sonic-adventure/native/host_vmu_core_release_probe.c"
+cmake --build work/sonic-adventure/libevmu-release-local --target host_vmu_core_release_probe host_vmu_core_release_lsan
+work/sonic-adventure/libevmu-release-local/host_vmu_core_release_probe
+work/sonic-adventure/libevmu-release-local/host_vmu_core_release_probe --hold-classes
+LSAN_OPTIONS=exitcode=23:fast_unwind_on_malloc=0 work/sonic-adventure/libevmu-release-local/host_vmu_core_release_lsan
+LSAN_OPTIONS=exitcode=23:fast_unwind_on_malloc=0 work/sonic-adventure/libevmu-release-local/host_vmu_core_release_lsan --hold-classes
+
+Measurements, allocation groups and hashes are in
+analysis/host_vmu_core_release_verification.json. Both diagnostic binaries
+and the dependency checkouts remain local.
+
+LeakSanitizer reference
+https://clang.llvm.org/docs/LeakSanitizer.html
