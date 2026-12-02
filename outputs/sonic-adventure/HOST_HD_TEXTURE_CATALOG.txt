@@ -1,0 +1,32 @@
+Local HD texture catalog
+
+The catalog locates a replacement by a SHA-256 identity derived from the
+original encoded surface bytes, their layout, and the effective palette when
+needed. The renderer's temporary surface address stays outside that identity.
+The loader resolves the catalog against the textures used by a retained frame
+and supplies the renderer with the matches for that frame. A missing catalog
+entry leaves the original texture available. If two uses of a temporary
+surface word have different identities, the loader leaves that surface alone.
+
+Each entry is a separate .hdtex file containing top-down RGBA8 pixels,
+dimensions, a version marker, and a checksum. The writer flushes a sibling
+temporary file before replacing an entry. The loader checks the size, checksum,
+aspect ratio, and available budget before handing the pixels to the renderer.
+Keep the catalog under a local work directory. The synthetic fixture and its
+public verification report require no retail files.
+
+The test saved a local entry, reopened it, and presented it after the source
+moved from surface address 1 to 2. All 36,864 pixels matched. The test also
+verified that a changed palette changes the identity, equivalent palette banks
+keep the same identity, and a corrupted file is rejected and can be replaced.
+The five existing quality modes passed again with 184,320 pixels checked.
+
+Run from the workspace root against the qualified HD replacement renderer.
+Use a fresh output directory.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_hd_texture_catalog.py --workspace . --build work/sonic-adventure/jp-native-hd-textures-v1 --output work/sonic-adventure/jp-native-hd-catalog-local
+
+The test output contains the local catalog, a backbuffer screenshot, and a
+verification report. The persistent report is analysis/host_hd_catalog_verification.json.
+SUPIR generation and gameplay integration remain unfinished. Whole-project
+completion remains approximately 10%.
