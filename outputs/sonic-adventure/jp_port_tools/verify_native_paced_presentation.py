@@ -41,6 +41,50 @@ class Batch(C.Structure):
         'simulation_steps', 'presentation_intervals', 'interpolation_numerator')]
 
 
+class TriangleQueue:
+    """Submit one authored colored triangle to the retained native frame queue."""
+
+    def __init__(self, lib):
+        self.reserve = bind(lib, 'jp_queue_reserve', I, U, U)
+        self.context = bind(lib, 'jp_queue_set_context', I, U, P)
+        self.enter = bind(lib, 'njGetkmPointer', None)
+        self.leave = bind(lib, 'njSetkmPointer', None)
+        self.start = bind(lib, 'njStartVertexNonTexOpaque', P)
+        self.end = bind(lib, 'njEndVertex', None, P)
+        self.submit = bind(lib, 'jp_frames_submit', I, C.POINTER(Q))
+        self.status = bind(lib, 'jp_queue_status', I)
+        self.release = bind(lib, 'jp_frame_release', I, Q)
+        self.live_frames = bind(lib, 'jp_frames_live_count', U)
+
+    def capture(self, step, offset=None, rectangles=()):
+        if offset is None:
+            offset = 8 * math.sin(step * math.pi / 90)
+        if self.reserve(0, 4 + 4 * len(rectangles)) or self.context(0, (U * 4)(0x80000002, 0xe0800000, 0x208000c0, 0)):
+            raise RuntimeError('Could not prepare the preview triangle queue')
+        self.enter()
+        try:
+            target = self.start()
+            if not target:
+                raise RuntimeError('Could not acquire native triangle storage')
+            raw = bytearray()
+            for flags, x, y, color in ((0xe0000000, 10, 49, 0xff68d5ff),
+                                       (0xe0000000, 32, 10, 0xfff9da71),
+                                       (0xf0000000, 54, 49, 0xffaa7aff)):
+                raw.extend(struct.pack('<I5fII', flags, x + offset, y, 1, 0, 0, color, 0))
+            for left, top, right, bottom, color in rectangles:
+                for flag, x, y in ((0xe0000000, left, top), (0xe0000000, right, top),
+                                    (0xe0000000, left, bottom), (0xf0000000, right, bottom)):
+                    raw.extend(struct.pack('<I5fII', flag, x, y, 1, 0, 0, color, 0))
+            C.memmove(target, bytes(raw), len(raw))
+            self.end(target + len(raw))
+        finally:
+            self.leave()
+        frame_id = Q()
+        if self.status() or self.submit(C.byref(frame_id)):
+            raise RuntimeError('Could not retain a native triangle frame')
+        return frame_id.value
+
+
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -84,16 +128,7 @@ def verify(workspace, baseline, compiler, output):
         cleanup.callback(bind(lib, 'jp_queue_shutdown', None))
         assert bind(lib, 'jp_frames_initialize', I, U, U, S)(8, 8, 2 << 20) == 0
         frames_shutdown = bind(lib, 'jp_frames_shutdown', I)
-        reserve = bind(lib, 'jp_queue_reserve', I, U, U)
-        context = bind(lib, 'jp_queue_set_context', I, U, P)
-        enter = bind(lib, 'njGetkmPointer', None)
-        leave = bind(lib, 'njSetkmPointer', None)
-        start = bind(lib, 'njStartVertexNonTexOpaque', P)
-        end = bind(lib, 'njEndVertex', None, P)
-        submit = bind(lib, 'jp_frames_submit', I, C.POINTER(Q))
-        release = bind(lib, 'jp_frame_release', I, Q)
-        live_frames = bind(lib, 'jp_frames_live_count', U)
-        status = bind(lib, 'jp_queue_status', I)
+        queue = TriangleQueue(lib)
 
         gpu = GPU(renderer_path)
         cleanup.callback(gpu.close, gpu.handle)
@@ -114,29 +149,14 @@ def verify(workspace, baseline, compiler, output):
         report = Report()
 
         def render(step):
-            offset = 8 * math.sin(step * math.pi / 90)
-            assert reserve(0, 4) == 0
-            assert context(0, (U * 4)(0x80000002, 0xe0800000, 0x208000c0, 0)) == 0
-            enter()
-            target = start()
-            assert target
-            raw = b''.join(struct.pack('<I5fII', flags, x + offset, y, 1, 0, 0, color, 0)
-                           for flags, x, y, color in ((0xe0000000, 10, 49, 0xff68d5ff),
-                                                       (0xe0000000, 32, 10, 0xfff9da71),
-                                                       (0xf0000000, 54, 49, 0xffaa7aff)))
-            C.memmove(target, raw, len(raw))
-            end(target + len(raw))
-            leave()
-            assert status() == 0
-            frame_id = Q()
-            assert submit(C.byref(frame_id)) == 0
+            frame_id = queue.capture(step)
             try:
                 rc = draw(window, frame_id, C.byref(config), C.byref(report), C.byref(failure))
                 assert rc == 0, (rc, failure.code, failure.batch, failure.hresult)
                 assert report.triangles == report.draw_calls == 1
                 assert report.texture_uploads == report.shader_texture_bindings == 0
             finally:
-                assert release(frame_id) == 0
+                assert queue.release(frame_id) == 0
 
         def show():
             rc = present(window, 0, C.byref(failure))
@@ -188,7 +208,7 @@ def verify(workspace, baseline, compiler, output):
         show()
         screenshot = output / 'paced-presentation-backbuffer.png'
         png(screenshot, width, height, raw)
-        assert live_frames() == 0
+        assert queue.live_frames() == 0
         assert frames_shutdown() == 0
 
     result = dict(scope='synthetic paced DXGI presentation on Windows', results=results,

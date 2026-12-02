@@ -1,0 +1,53 @@
+Local VMU widget transfer
+
+This command opens a writable VMU widget on an existing A1 card image.
+It waits for the widget to close, remounts the card through the native SDK
+and exports the files you name. Use a local 128 KiB VMU_A1.VMU image with a
+formatted filesystem and a bootable VMU program. The command expects the
+card to exist and does not create or format it.
+
+To start with local program and companion files, prepare a new card using
+the companion command below. Each source file must contain whole 512-byte
+blocks. The native filesystem installs the pair together and reads both
+back before the new card directory appears. The volume uses the local
+clock for file timestamps. The source files are read only.
+
+Use the qualified filesystem DLL with handoff readback support and the
+matching VMU window from HOST_VMU_HANDOFF_READBACK.txt. Keep the window's
+checkpoint and audio DLLs beside its executable and the LLVM-MinGW bin
+directory on PATH, as described in HOST_VMU_HANDOFF_LAUNCH.txt.
+
+Run from the workspace root in PowerShell, substituting your local paths and
+the names of the files you want back. The card directory can contain spaces.
+
+$sdkDll = 'work/sonic-adventure/jp-native-vmu-handoff-readback-v1/jp_native_vmu_fs.dll'
+$widget = 'work/sonic-adventure/libevmu-win-widget-topmost-v2/host_vmu_windows_lcd.exe'
+$cardDirectory = 'work/sonic-adventure/local VMU card'
+$returned = 'work/sonic-adventure/local VMU return'
+python -B outputs/sonic-adventure/jp_port_tools/host_vmu_prepare_card.py --dll $sdkDll --program 'PATH_TO_PROGRAM.bin' --program-name SAVE-LAMP --companion 'PATH_TO_DATA.bin' --companion-name COMPANION --output $cardDirectory
+python -B outputs/sonic-adventure/jp_port_tools/host_vmu_round_trip.py --dll $sdkDll --window $widget --card-directory $cardDirectory --read SAVE-LAMP --read COMPANION --output $returned
+
+Skip preparation when you already have a card folder. A newly prepared
+folder includes prepare.json with the installed file and card hashes.
+
+Press F8 to save and return. If you close the window normally, the exported
+files reflect the card's last successful save. Add --sound to enable widget
+audio. The output directory must be new. It appears after all requested
+files have been read successfully. It contains one binary per requested
+file and return.json, which records the VMU names, hashes and whether the
+card's bytes changed. The tool leaves the card and output separate.
+
+Verification
+
+The test uses both commands with the authored SAVE-LAMP program and a
+companion file. It compares every returned byte after normal close and F8.
+It also checks that over-capacity and partial-block installs leave no output
+and that existing card and return directories are protected.
+
+$seeder = 'work/sonic-adventure/libevmu-win-held-input-v1/host_vmu_guest_save_probe.exe'
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_vmu_round_trip.py --dll $sdkDll --window $widget --seeder $seeder --output 'work/sonic-adventure/vmu-round-trip-cli-local'
+
+Evidence is in analysis/host_vmu_round_trip_cli_verification.json and
+analysis/host_vmu_prepare_card_verification.json.
+Retail VMU compatibility and Chao Garden integration remain unverified.
+Whole-project completion remains approximately 10%.

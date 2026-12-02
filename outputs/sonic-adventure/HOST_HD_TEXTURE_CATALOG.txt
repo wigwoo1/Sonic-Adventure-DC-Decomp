@@ -28,5 +28,24 @@ python -B outputs/sonic-adventure/jp_port_tools/verify_hd_texture_catalog.py --w
 
 The test output contains the local catalog, a backbuffer screenshot, and a
 verification report. The persistent report is analysis/host_hd_catalog_verification.json.
+
+Fallback while rendering
+
+Missing, invalid, unreadable or over-budget replacements leave the corresponding
+original textures in use. Other valid replacements can still be used in the
+same frame. If the renderer reports a budget or allocation error with HD
+replacements, the display retries that frame once with its original textures.
+The HD setting stays enabled. An error drawing the original frame still
+surfaces. Texture Off bypasses the catalog and keeps texture sampling disabled.
+
+The host's presentation result records why a fallback happened. After fixing a
+local catalog file, reload settings to clear saved lookups and retry the HD
+replacement. Run verify_host_display_runtime.py with --fallback-checks and the
+renderer, compiler and output options in HOST_DISPLAY_RUNTIME.txt. Add
+--capture-jobs with Pillow installed to check mixed valid and invalid entries.
+The test writes original-texture-fallback.png and verifies the fallback
+backbuffer byte for byte against the same authored frame drawn with HD disabled.
+The persistent report is analysis/host_hd_texture_fallback_verification.json.
+
 SUPIR generation and gameplay integration remain unfinished. Whole-project
 completion remains approximately 10%.

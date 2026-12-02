@@ -23,6 +23,18 @@ reload, forgetting retired frames, and evicting a frame under tight limits.
 These samples show lower CPU costs on repeatedly presented retained frames.
 Performance with constantly changing frames and gameplay remains unverified.
 
+If a frame renders successfully with its original textures after exceeding the
+HD render budget, its retained entry remembers that decision and releases the
+replacement pixels. The next use of that frame at the same budget draws the
+original textures directly. Reloading settings or retiring the frame discards
+the decision. A different render budget gets a separate lookup. A temporary
+allocation failure still allows an HD attempt on the following draw.
+
+The retained-frame regression alternates two synthetic frames, counts the HD
+draw attempts, and checks that a larger budget restores the HD upload. It also
+injects one allocation failure before confirming recovery on the next draw.
+The results are in analysis/host_hd_retained_fallback_verification.json.
+
 Use the qualified renderer and settings build from this workspace.
 
 python -B outputs/sonic-adventure/jp_port_tools/verify_host_catalog_runtime.py --workspace . --build work/sonic-adventure/jp-native-frame-profiler-v1 --settings-build work/sonic-adventure/jp-host-display-runtime-proof-v1 --output work/sonic-adventure/jp-host-catalog-runtime-local

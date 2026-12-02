@@ -18,6 +18,10 @@ class FrameLookupCache:
         self.misses = 0
 
     def collect(self, frame, catalog, budget, palette=(), stride=0):
+        selection = self.collect_with_fallbacks(frame, catalog, budget, palette, stride)
+        return selection.entries, selection.buffers
+
+    def collect_with_fallbacks(self, frame, catalog, budget, palette=(), stride=0):
         key = frame, catalog, budget, tuple(palette), stride
         if key in self.entries:
             self.hits += 1
@@ -25,15 +29,21 @@ class FrameLookupCache:
             return self.entries[key][0]
 
         self.misses += 1
-        buffers = self.reader.collect(frame, catalog, budget, palette, stride)
-        charge = sum(entry.bytes for entry in buffers[0])
+        selection = self.reader.collect_with_fallbacks(frame, catalog, budget, palette, stride)
+        self.remember(key, selection)
+        return selection
+
+    def remember(self, key, selection):
+        charge = sum(entry.bytes for entry in selection.entries)
         if charge <= self.budget:
+            prior = self.entries.pop(key, None)
+            if prior is not None:
+                self.payload_bytes -= prior[1]
             while len(self.entries) >= self.max_frames or charge > self.budget - self.payload_bytes:
                 _, (_, released) = self.entries.popitem(last=False)
                 self.payload_bytes -= released
-            self.entries[key] = buffers, charge
+            self.entries[key] = selection, charge
             self.payload_bytes += charge
-        return buffers
 
     def forget(self, frame):
         for key in tuple(self.entries):
@@ -72,6 +82,11 @@ class CatalogDisplayRuntime(CachedDisplayRuntime):
             self.lookup_cache.forget(frame)
         if self.catalog_cache is not None and self.catalog_cache[0][0] == frame:
             self.catalog_cache = None
+
+    def _remember_budget_fallback(self, key, selection):
+        super()._remember_budget_fallback(key, selection)
+        if self.lookup_cache is not None:
+            self.lookup_cache.remember(key, selection)
 
     def close(self):
         if self.lookup_cache is not None:

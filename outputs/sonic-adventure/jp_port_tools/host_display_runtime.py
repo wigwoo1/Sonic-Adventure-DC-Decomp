@@ -4,13 +4,14 @@ import ctypes as C
 from dataclasses import dataclass
 from ctypes import wintypes
 
-from hd_texture_catalog import FrameTextures
+from hd_texture_catalog import CatalogSelection, FrameTextures, Replacement, TextureFallback
 from native_gpu_test_support import Failure, Report
 from native_packet_test_support import bind
 from verify_native_paced_presentation import Batch, Clock
 
 
 I, P, Q, S, U = C.c_int, C.c_void_p, C.c_uint64, C.c_size_t, C.c_uint32
+JP_GPU_BUDGET, JP_GPU_ALLOCATION = 7, 8
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,7 @@ class Presentation:
     report: Report
     uploaded_texels: int
     hd_uploads: int
+    hd_fallbacks: tuple = ()
 
 
 class DisplayRuntime:
@@ -29,7 +31,8 @@ class DisplayRuntime:
         self.store = store
         self.catalog = catalog
         self.texture_reader_inputs = renderer, frames
-        self.textures = FrameTextures(renderer, frames) if catalog is not None else None
+        self.texture_reader = FrameTextures(renderer, frames) if catalog is not None else None
+        self.textures = self.texture_reader
         self.catalog_cache = None
         video = C.CDLL(str(renderer))
         timing = store.library
@@ -101,36 +104,61 @@ class DisplayRuntime:
 
     def render(self, frame, config):
         settings = self.settings
-        enabled = bool(settings.hd_textures and settings.texture_percent and self.catalog is not None)
         entries = None
-        if enabled:
-            palette = self.texture_palette(config)
-            key = frame, config.budget, palette, config.stride_pixels
-            if self.catalog_cache is None or self.catalog_cache[0] != key:
-                self.catalog_cache = key, self.textures.collect(
-                    frame, self.catalog, config.budget, palette, config.stride_pixels)
-            entries, _retained_buffers = self.catalog_cache[1]
+        fallbacks = ()
+        key = None
+        if settings.hd_textures and settings.texture_percent:
+            if self.catalog is None:
+                fallbacks = (TextureFallback('catalog-unavailable'),)
+            else:
+                palette = self.texture_palette(config)
+                key = frame, self.catalog, config.budget, palette, config.stride_pixels
+                if self.catalog_cache is None or self.catalog_cache[0] != key:
+                    if self.textures is None:
+                        self.textures = self._texture_reader()
+                    self.catalog_cache = key, self.textures.collect_with_fallbacks(
+                        frame, self.catalog, config.budget, palette, config.stride_pixels)
+                selection = self.catalog_cache[1]
+                entries, fallbacks = selection.entries, selection.fallbacks
 
-        region, report, uploads, replacements, failure = (U * 4)(), Report(), Q(), U(), Failure()
-        code = self.draw(self.window, frame, C.byref(config), settings.aspect_width, settings.aspect_height,
-                         settings.render_percent, settings.texture_percent, enabled, entries,
-                         len(entries) if entries is not None else 0, region, C.byref(report),
-                         C.byref(uploads), C.byref(replacements), C.byref(failure))
+        presentation, code, failure = self._draw_frame(frame, config, entries, fallbacks)
+        if entries and code in (JP_GPU_BUDGET, JP_GPU_ALLOCATION):
+            reason = 'render-budget' if code == JP_GPU_BUDGET else 'render-allocation'
+            fallbacks += (TextureFallback(reason),)
+            budget_failure = code == JP_GPU_BUDGET
+            presentation, code, failure = self._draw_frame(frame, config, None, fallbacks)
+            if code == 0 and budget_failure:
+                self._remember_budget_fallback(key, CatalogSelection((Replacement * 0)(), [], fallbacks))
         if code != 0:
             raise RuntimeError(f'Display rendering failed ({code}, {failure.hresult:#x})')
-        return Presentation(tuple(region), report, uploads.value, replacements.value)
+        return presentation
+
+    def _remember_budget_fallback(self, key, selection):
+        self.catalog_cache = key, selection
+
+    def _draw_frame(self, frame, config, entries, fallbacks):
+        settings = self.settings
+        region, report, uploads, replacements, failure = (U * 4)(), Report(), Q(), U(), Failure()
+        code = self.draw(self.window, frame, C.byref(config), settings.aspect_width, settings.aspect_height,
+                         settings.render_percent, settings.texture_percent, bool(entries), entries,
+                         len(entries) if entries is not None else 0, region, C.byref(report),
+                         C.byref(uploads), C.byref(replacements), C.byref(failure))
+        return Presentation(tuple(region), report, uploads.value, replacements.value, fallbacks), code, failure
 
     @staticmethod
     def texture_palette(config):
         return tuple(C.cast(config.palette, C.POINTER(U))[:config.palette_entries]) if config.palette else ()
 
+    def _texture_reader(self):
+        if self.texture_reader is None:
+            self.texture_reader = FrameTextures(*self.texture_reader_inputs)
+        return self.texture_reader
+
     def capture_texture_jobs(self, frame, config, jobs, scale=2):
         """Export texture jobs explicitly while the caller still owns the frame."""
         from supir_texture_bridge import export_frame_jobs
 
-        if self.textures is None:
-            self.textures = FrameTextures(*self.texture_reader_inputs)
-        return export_frame_jobs(self.textures, frame, config.budget, jobs, scale,
+        return export_frame_jobs(self._texture_reader(), frame, config.budget, jobs, scale,
                                  self.texture_palette(config), config.stride_pixels)
 
     def step(self, advance_simulation, acquire_frame, config):

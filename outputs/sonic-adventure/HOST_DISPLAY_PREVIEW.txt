@@ -1,0 +1,194 @@
+Windows display preview
+
+This launcher opens an authored checkerboard in the native DirectX window.
+It reads the same settings file as the display panel. The local HD catalog
+uses the same format as the SUPIR import tool. The preview uses the fixed-step
+display loop and the DXGI waitable swapchain. Gameplay and retail assets are
+outside this preview.
+
+Run these commands from the workspace root using Python on Windows. The
+qualified waitable renderer build is described in HOST_WAITABLE_DISPLAY.txt.
+The settings DLL is built by the test in HOST_DISPLAY_RUNTIME.txt.
+
+$work = 'work/sonic-adventure'
+$renderer = "$work/jp-native-window-waitable-v1"
+$settingsDll = "$work/jp-host-display-runtime-proof-v1/host_display_runtime_settings.dll"
+$settings = "$work/display-preview-settings.bin"
+$catalog = "$work/display-preview-catalog"
+python -B outputs/sonic-adventure/jp_port_tools/host_display_panel.py --dll $settingsDll --settings $settings
+python -B outputs/sonic-adventure/jp_port_tools/host_display_preview.py --build $renderer --settings-dll $settingsDll --settings $settings --catalog $catalog
+
+Save your choices in the panel and close it before opening the preview.
+Close the preview window to return to PowerShell. Reopen it after saving
+changes. With no catalog entry, HD uses the original authored texture.
+Texture Off draws the green vertex color and skips texture sampling.
+
+To apply changes while the preview is open, add --watch to its command.
+Open the display panel in a second PowerShell window with the same settings
+path and click Save. The preview applies a complete save between frames
+and rereads its HD catalog. After installing a reviewed replacement, click
+Save again even if the settings values are the same. If the file is
+temporarily unreadable or damaged, the preview keeps its active settings
+and checks for a readable save again.
+
+Add --export-jobs DIR to export the authored checkerboard as a local SUPIR
+job. Use the workflow in HOST_SUPIR_TEXTURE_BRIDGE.txt to install a reviewed
+replacement into the catalog above. Add --presents 3 --capture PNG_PATH to
+close automatically after three accepted Presents and save a backbuffer capture.
+Choose a new capture filename.
+
+Add --motion to draw an authored moving triangle. The triangle advances at
+60 simulation steps per second. Higher presentation targets reuse the
+current pose until the next step. You can add --seconds 1 --capture PNG_PATH
+to save the pose at the end of a timed run. The textured checkerboard stays
+the default and supports texture job export.
+
+Timed subtitles
+
+Use --motion --subtitle-track PATH_TO_TRACK.json to draw a local subtitle
+track inside the DirectX preview. Pillow is required for this option. The
+preview uses the Windows Segoe UI font by default. Use --subtitle-font
+with a local font file if the text needs a different glyph set.
+
+Save the track as UTF-8, for example:
+
+{
+  "version": 1,
+  "language": "en",
+  "cues": [
+    {"start_tick": 0, "end_tick": 90, "text": "The preview is running."},
+    {"start_tick": 120, "end_tick": 240, "text": "A second caption."}
+  ]
+}
+
+There are 60 simulation ticks per second. A cue starts at start_tick and
+clears before end_tick. Cues must be ordered and cannot overlap. Use up to
+two lines per cue, with shorter lines if the font exceeds the caption area.
+The preview draws the glyphs as untextured geometry, so Texture Off displays
+captions without sampling textures. This format has not been bound to the
+game's retail message IDs or English dialogue timing.
+
+To play dialogue with a cue, add a voice field such as
+`"voice": "voices/line-one.wav"` to its JSON entry and pass --audio-dll
+to the preview. Use 48 kHz PCM16 mono or stereo WAVs inside the track
+folder. Each clip can last up to five seconds and must fit inside its
+cue's tick range. The track can preload up to 40 seconds of unique WAVs.
+The preview sends each clip to WASAPI once. If a delayed tick enters a
+cue late, playback starts at the corresponding frame within the clip.
+With voiced cues loaded, the audio stream plays dialogue. Add --mute-audio
+to test playback without playing it through speakers. You can display the
+same subtitle track silently by omitting --audio-dll.
+
+To control the triangle yourself, add --motion --input-dll and the path to
+the qualified input DLL. For example, use
+`work/sonic-adventure/jp-native-peripheral-input-v4/jp_native_input.dll`.
+Click the preview window to give it focus. Use A/D, the left/right arrow
+keys, a controller's left stick, or its D-pad to move sideways. Space or
+controller A resets the position once per press. The native input provider
+is polled once per simulation step. See JP_NATIVE_INPUT.txt to build the DLL.
+
+Add --audio-dll and the path to the qualified audio DLL to hear a short
+authored confirmation tone on reset. For example, use
+`work/sonic-adventure/jp-native-audio-v5/jp_native_audio.dll`. The cue is
+queued once per reset press and the Windows audio worker plays it at 48 kHz.
+If the audio queue is full, the preview counts the dropped cue and continues
+running. Add --mute-audio to mute only the preview's audio session.
+See JP_NATIVE_AUDIO.txt for the audio build and endpoint requirements.
+
+VMU widget from the preview
+
+Use the input-enabled preview and add --vmu-config with a local JSON file.
+Use these fields, with paths relative to that file or written as absolute
+paths. The card folder needs an already formatted VMU_A1.VMU image. See
+HOST_VMU_ROUND_TRIP.txt to prepare a card from local files.
+
+{
+  "dll": "path/to/jp_native_vmu_fs.dll",
+  "window": "path/to/host_vmu_windows_lcd.exe",
+  "card_directory": "working-card",
+  "read": ["SAVE-LAMP", "COMPANION"],
+  "output": "fresh-return-folder",
+  "sound": false
+}
+
+Press Enter or controller Start in the preview to open the VMU widget.
+The preview keeps advancing its simulation during the handoff. In the
+widget, press F8 to save and return. The preview writes the selected files
+and their checksums after the card returns. Press Enter or Start again for
+another visit using the same card. The first return uses the configured
+output directory. Subsequent returns use numbered siblings such as
+fresh-return-folder-002, skipping any names already in use. If you close
+the preview while the widget is active, its command waits for the card to
+return.
+
+Verification
+
+With Pillow available, run the following command to exercise the launcher in
+fresh processes with a missing replacement, an installed replacement and
+Texture Off. It also checks that a damaged settings file is preserved and
+that an open window can apply a new resolution, aspect ratio, render scale,
+frame rate target and replacement texture after rejecting a damaged save.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_display_preview.py --build $renderer --settings-dll $settingsDll --output "$work/display-preview-proof-local"
+
+The output directory contains captures of the startup and live reload cases.
+Add --verify-8k and choose a fresh output directory to capture two full
+7680 × 4320 backbuffers. The first uses 100% render scale, 16:9 and HD
+textures. The second uses 25% render scale, 4:3 and Texture Off. It renders
+internally at 1440 × 1080 and scales to a centered 5760 × 4320 picture.
+The verifier checks every pixel, including the black side bars.
+
+Add --verify-motion to run three one-second samples at 60, 120 and 240 FPS
+targets. The verifier checks the simulation ticks against elapsed time,
+checks the triangle's captured position, and compares the captures when
+the runs end on the same tick. It also checks that native frames are
+released on close.
+
+With the input DLL available, the following command verifies an identical
+scripted press, hold, direction change and disconnect at each FPS target.
+It also opens the normal Windows input provider. Physical key presses and
+controller movement are outside the automated check.
+
+$inputDll = "$work/jp-native-peripheral-input-v4/jp_native_input.dll"
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_preview_input.py --build $renderer --settings-dll $settingsDll --input-dll $inputDll --output "$work/display-preview-input-proof-local"
+
+Add --audio-dll to this verifier with the audio DLL path to check the muted cue
+through the real WASAPI render client. Each scripted held press queues one
+40 ms tone. The verifier checks the exact PCM byte hash, full drain and
+worker shutdown at all three presentation targets. The test uses a muted
+session. Speaker audibility remains unverified.
+
+Recorded frame rates are pacing targets. Three accepted Presents per 8K
+case establish that the preview can submit those frames. Sustained FPS,
+physical 8K scanout and gameplay performance remain unverified. Whole-project
+completion is approximately 10%. Evidence is in
+analysis/host_display_preview_verification.json,
+analysis/host_display_live_reload_verification.json,
+analysis/host_display_preview_8k_verification.json,
+analysis/host_display_preview_motion_verification.json,
+analysis/host_display_preview_input_verification.json and
+analysis/host_display_preview_audio_verification.json.
+
+Run verify_host_preview_subtitles.py with --build, --settings-dll and
+--output to verify a local caption track at 60, 120 and 240 FPS targets.
+The test checks the visible glyphs, clears the panel between cues, and
+rejects an overlapping track. The results are in
+analysis/host_display_preview_subtitles_verification.json.
+
+Run verify_host_preview_voices.py with --build, --settings-dll,
+--audio-dll and --output to check voice timing and exact PCM in a muted
+WASAPI session at all three FPS targets. Results are in
+analysis/host_display_preview_voices_verification.json.
+
+Run verify_host_preview_vmu.py with the qualified renderer, settings and
+input DLLs, plus the VMU filesystem DLL, window and authored fixture probe.
+The test drives Start through the native input provider, then F8 through
+the real widget. The reports record host simulation progress and verify
+both returned files byte-for-byte. See
+analysis/host_preview_vmu_handoff_verification.json.
+Add --return-after-preview to save from the widget after the preview's
+timed window closes and verify that the command still imports the card.
+Add --repeat-visits to verify that two visits preserve the latest save
+and keep earlier output directories intact. These cases are separate test
+options. Repeat-visit evidence is in
+analysis/host_preview_vmu_repeat_verification.json.

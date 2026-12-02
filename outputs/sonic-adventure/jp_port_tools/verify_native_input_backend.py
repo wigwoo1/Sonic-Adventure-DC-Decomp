@@ -3,14 +3,10 @@ Controlled samples do not establish physical controller/keyboard coverage.
 """
 import argparse,ctypes as C,hashlib,json,random,threading
 from pathlib import Path
+from host_windows_input import Info, Peripheral, Sample, Source
 from native_packet_test_support import bind
 U=C.c_uint32;I=C.c_int;P=C.c_void_p
-class Sample(C.Structure):_fields_=[('connected',U),('buttons',U)]+[(n,C.c_int32) for n in ['x1','y1','x2','y2']]+[('left',U),('right',U)]
 class Packet(C.Structure):_fields_=[('buttons',C.c_uint16),('left',C.c_uint8),('right',C.c_uint8)]+[(n,C.c_int16) for n in ['lx','ly','rx','ry']]
-class Peripheral(C.Structure):
-    _fields_=[(n,U) for n in ['id','support','on','off','press','release']]+[('r',C.c_uint16),('l',C.c_uint16)]+[(n,C.c_int16) for n in ['x1','y1','x2','y2']]+[('name',P),('extend',P),('old',U),('info',P)]
-class Info(C.Structure):_fields_=[('polls',C.c_uint64)]+[(n,U) for n in ['status','source_kind','focused','connected_mask','xinput_available','os_error','record_bytes']]
-Source=C.CFUNCTYPE(I,P,C.POINTER(Sample))
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 

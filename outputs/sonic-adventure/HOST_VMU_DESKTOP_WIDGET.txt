@@ -9,6 +9,11 @@ F8 saves and closes the window so the host can take the card back.
 If F8 cannot save, the VMU stays open and retains the card so you can
 retry. Ordinary close discards changes since the last checkpoint.
 
+The widget confirms that Windows actually pinned the window. On a desktop
+where the initial placement succeeds without setting topmost, it clears
+and reapplies the z-order once. If that still fails, it restores the full
+window. This applies to both F7 and direct widget launch.
+
 Try it with the authored diagnostic by launching host_vmu_windows_lcd.exe
 from the local build directory. Pass --widget to start in compact mode.
 You can combine it with --sound in either order. With a card, place the
@@ -41,3 +46,6 @@ in HOST_VMU_WINDOW_GUEST_SAVE.txt and append
 has written to its virtual flash, blocks Windows from replacing the image,
 and checks that F8 leaves the widget open. It then releases the reader and
 verifies the entire saved card after the second F8 closes the widget.
+
+The pinned-window and SDK readback regressions are recorded in
+analysis/host_vmu_widget_topmost_readback_verification.json.

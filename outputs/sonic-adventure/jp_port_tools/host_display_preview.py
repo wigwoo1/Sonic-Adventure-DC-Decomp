@@ -1,0 +1,352 @@
+"""Launch the Windows display host with a local catalog and an authored test frame."""
+
+import argparse
+from contextlib import ExitStack, contextmanager
+import ctypes as C
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+from hd_texture_catalog import TextureCatalog
+from host_display_panel import SettingsStore
+from host_subtitles import SubtitleGeometry, SubtitleTrack
+from host_vmu_round_trip import VmuRoundTrip
+from host_voice_cues import VOICE_QUEUE_FRAMES, VoiceTimeline, load_voices
+from host_waitable_display_runtime import WaitableDisplayRuntime
+from host_windows_audio import ResetCue, WindowsAudio
+from host_windows_input import WindowsInput, preview_window_handle
+from native_gpu_test_support import Config, Failure, I, P, S, U
+from native_packet_test_support import bind
+from verify_native_gpu import png
+from verify_native_paced_presentation import TriangleQueue
+from verify_native_texture_quality import checkerboard_frame
+
+
+PAD_A, PAD_START, PAD_LEFT, PAD_RIGHT = 4, 8, 64, 128
+AXIS_DEAD_ZONE, POSITION_SCALE = 16, 512
+
+
+class SettingsWatch:
+    """Reload complete saves at display-loop boundaries."""
+
+    def __init__(self, path):
+        self.path = path
+        self.revision = self.file_revision()
+        self.reported_error = None
+        self.next_check = 0
+        self.reloads = 0
+
+    def file_revision(self):
+        try:
+            stat = self.path.stat()
+        except FileNotFoundError:
+            return None
+        return stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_size
+
+    def poll(self, display):
+        now = time.monotonic()
+        if now < self.next_check:
+            return
+        self.next_check = now + 0.25
+        revision = None
+        try:
+            revision = self.file_revision()
+            if revision is None or revision == self.revision:
+                return
+            pending = display.store.load()
+            if self.file_revision() != revision:
+                return
+        except (OSError, ValueError) as error:
+            problem = revision, str(error)
+            if problem != self.reported_error:
+                print(f'Display settings reload deferred. {error}', file=sys.stderr, flush=True)
+                self.reported_error = problem
+            return
+        display.apply(pending)
+        self.revision = revision
+        self.reported_error = None
+        self.reloads += 1
+        print('Display settings and HD catalog reloaded.', file=sys.stderr, flush=True)
+
+
+class MovingTriangle:
+    """Keep one rendered pose for the current simulation tick."""
+
+    def __init__(self, queue, display):
+        self.queue = queue
+        self.display = display
+        self.frame = None
+        self.step = None
+        self.captured = 0
+
+    def acquire(self, step, offset=None, rectangles=()):
+        if self.step != step:
+            self.close()
+            self.frame = self.queue.capture(step, offset, rectangles)
+            self.step = step
+            self.captured += 1
+        return self.frame
+
+    def close(self):
+        if self.frame is not None:
+            self.display.forget_frame(self.frame)
+            if self.queue.release(self.frame):
+                raise RuntimeError('Could not retire the moving preview frame')
+            self.frame = self.step = None
+
+
+class PreviewControls:
+    def __init__(self, device, reset_cue=None, start_vmu=None):
+        self.device = device
+        self.reset_cue = reset_cue
+        self.start_vmu = start_vmu
+        self.position = 0
+        self.reset_presses = 0
+
+    def advance(self, steps):
+        for _ in range(steps):
+            pad = self.device.next_pad()
+            if self.start_vmu is not None and pad.press & PAD_START:
+                self.start_vmu()
+            if pad.press & PAD_A:
+                self.position = 0
+                self.reset_presses += 1
+                if self.reset_cue is not None:
+                    self.reset_cue.trigger()
+                continue
+            directions = pad.on & (PAD_LEFT | PAD_RIGHT)
+            if directions:
+                axis = 127 * (int(bool(directions & PAD_RIGHT)) - int(bool(directions & PAD_LEFT)))
+            else:
+                axis = pad.x1 if abs(pad.x1) > AXIS_DEAD_ZONE else 0
+            limit = 8 * POSITION_SCALE
+            self.position = min(limit, max(-limit, self.position + axis))
+
+
+@contextmanager
+def open_display(renderer, frames, store, catalog):
+    """Own the native device, window and display session on the caller's thread."""
+    settings = store.load()
+    video = C.CDLL(str(renderer))
+    open_device = bind(video, 'jp_gpu_open', I, P, P)
+    close_device = bind(video, 'jp_gpu_close', None, P)
+    open_window = bind(video, 'jp_window_open_waitable', I, P, U, U, I, P, P)
+    close_window = bind(video, 'jp_window_close', None, P)
+    device, window, failure = P(), P(), Failure()
+
+    with ExitStack() as cleanup:
+        code = open_device(C.byref(device), C.byref(failure))
+        if code:
+            raise RuntimeError(f'Could not open Direct3D ({code}, {failure.hresult:#x})')
+        cleanup.callback(close_device, device)
+        code = open_window(device, settings.output_width, settings.output_height, 1,
+                           C.byref(window), C.byref(failure))
+        if code:
+            raise RuntimeError(f'Could not open the preview window ({code}, {failure.hresult:#x})')
+        cleanup.callback(close_window, window)
+        display = cleanup.enter_context(WaitableDisplayRuntime(
+            window, renderer, frames, store, 60, catalog, target_budget=80 << 20,
+            cache_budget=32 << 20, catalog_budget=16 << 20, texture_pool_budget=32 << 20))
+        yield display, video
+
+
+def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=None, jobs=None, *,
+                watch=False, motion=False, seconds=None, input_dll=None, input_source=None,
+                audio_dll=None, mute_audio=False, vmu_config=None, subtitle_track=None, subtitle_font=None):
+    if input_dll is not None and not motion:
+        raise ValueError('Windows input requires the moving triangle preview.')
+    if vmu_config is not None and input_dll is None:
+        raise ValueError('The VMU handoff requires Windows input.')
+    if subtitle_track is not None and not motion:
+        raise ValueError('Subtitles require the moving triangle preview.')
+    subtitles = None
+    if subtitle_track is not None:
+        font = subtitle_font or Path(os.environ['SystemRoot']) / 'Fonts' / 'segoeui.ttf'
+        subtitles = SubtitleGeometry(SubtitleTrack(subtitle_track), font)
+    clips = load_voices(subtitles.track) if audio_dll is not None and subtitles is not None else {}
+    if audio_dll is not None and input_dll is None and not clips:
+        raise ValueError('Preview audio requires a voiced subtitle track or Windows input.')
+    vmu = VmuRoundTrip.from_config(vmu_config) if vmu_config is not None else None
+    vmu_simulation_steps = 0
+    manifest = json.loads((build / 'build_verification.json').read_bytes())
+    if 'window_waitable_base_sha256' not in manifest:
+        raise ValueError('Choose a renderer build with DXGI waitable-window support.')
+    renderer, frames = Path(manifest['DLL']), Path(manifest['frames_DLL'])
+    store = SettingsStore(settings_dll, settings)
+    watcher = SettingsWatch(settings) if watch else None
+    catalog = TextureCatalog(catalog_dir)
+    config = Config.make()
+    config.budget = 384 << 20
+    simulation_steps = presents = hd_uploads = uploaded_texels = presentation_intervals = 0
+    last = None
+    capture_step = None
+    controls = None
+    input_summary = None
+    audio_summary = None
+    voices = None
+
+    def advance(steps):
+        nonlocal simulation_steps
+        if controls is not None:
+            controls.advance(steps)
+        simulation_steps += steps
+        if voices is not None:
+            voices.advance(simulation_steps)
+
+    with (checkerboard_frame(frames) as (source, frame),
+          open_display(renderer, source.dll, store, catalog) as session, ExitStack() as cleanup):
+        display, video = session
+        triangle = MovingTriangle(TriangleQueue(source.dll), display) if motion else None
+        if triangle is not None:
+            cleanup.callback(triangle.close)
+        audio = None
+        cue = None
+        if audio_dll is not None:
+            capacity = VOICE_QUEUE_FRAMES if clips else 8192
+            audio = cleanup.enter_context(WindowsAudio(audio_dll, muted=mute_audio, capacity_frames=capacity))
+            if clips:
+                voices = VoiceTimeline(subtitles.track, clips, audio)
+            else:
+                cue = ResetCue(audio)
+        if input_dll is not None:
+            device = cleanup.enter_context(WindowsInput(input_dll, preview_window_handle(), input_source))
+            controls = PreviewControls(device, cue, vmu.start if vmu is not None else None)
+
+        def acquire():
+            if triangle is None:
+                return frame.value
+            offset = controls.position / POSITION_SCALE if controls is not None else None
+            rectangles = subtitles.rectangles_at(simulation_steps) if subtitles is not None else ()
+            return triangle.acquire(simulation_steps, offset, rectangles)
+
+        if jobs is not None:
+            exported = display.capture_texture_jobs(frame.value, config, jobs)
+            if not exported or any(row['status'] not in ('exported', 'reused') for row in exported):
+                raise RuntimeError(f'Could not export the preview texture job ({exported})')
+        if not display.clock_rebase(C.byref(display.clock)):
+            raise RuntimeError('Could not start the preview sample clock')
+        origin, frequency = display.clock.last_counter, display.clock.frequency
+        if voices is not None:
+            voices.advance(0)
+        elapsed_counter = 0
+        while ((limit is None or presents < limit) and
+               (seconds is None or elapsed_counter < seconds * frequency)):
+            if watcher is not None:
+                watcher.poll(display)
+            outcome = display.step(advance, acquire, config)
+            if outcome is None:
+                break
+            batch, presentation = outcome
+            presentation_intervals += batch.presentation_intervals
+            elapsed_counter = display.clock.last_counter - origin
+            if vmu is not None and vmu.active:
+                vmu_simulation_steps += batch.simulation_steps
+                vmu.pump()
+            if presentation is not None:
+                if watcher is not None and presents == 0:
+                    print('Preview is watching for display settings saves.', file=sys.stderr, flush=True)
+                last = presentation
+                presents += 1
+                hd_uploads += presentation.hd_uploads
+                uploaded_texels += presentation.uploaded_texels
+        if limit is not None and presents < limit:
+            raise RuntimeError(f'The window closed after {presents} of {limit} requested Presents.')
+        if seconds is not None and elapsed_counter < seconds * frequency:
+            raise RuntimeError('The window closed before the timed preview sample finished.')
+        current = display.settings
+        settings_summary = dict(output=[current.output_width, current.output_height],
+                                fps=current.fps, texture_percent=current.texture_percent,
+                                hd_enabled=bool(current.hd_textures))
+        if controls is not None:
+            info = controls.device.info()
+            input_summary = dict(polls=info.polls, source_kind=info.source_kind,
+                                 reset_presses=controls.reset_presses,
+                                 position_units=controls.position)
+        if capture is not None:
+            # Draw again because Present may discard the last swapchain backbuffer.
+            display.render(acquire(), config)
+            capture_step = triangle.step if triangle is not None else None
+            width, height = settings_summary['output']
+            pixels, failure = C.create_string_buffer(width * height * 4), Failure()
+            read = bind(video, 'jp_window_readback', I, P, P, S, P)
+            if read(display.window, pixels, len(pixels), C.byref(failure)):
+                raise RuntimeError(f'Could not read the preview backbuffer ({failure.hresult:#x})')
+            png(capture, width, height, pixels.raw)
+        if cue is not None:
+            audio_summary = cue.finish()
+        if voices is not None:
+            audio_summary = voices.finish()
+
+    report = dict(presents=presents, simulation_steps=simulation_steps, settings=settings_summary,
+                  hd_uploads=hd_uploads, uploaded_texels=uploaded_texels, playable=False)
+    if seconds is not None:
+        report.update(elapsed_ns=elapsed_counter * 1_000_000_000 // frequency,
+                      presentation_intervals=presentation_intervals)
+    if triangle is not None:
+        report.update(motion_frames_captured=triangle.captured, capture_simulation_step=capture_step,
+                      all_native_frames_released=triangle.queue.live_frames() == 0)
+    if input_summary is not None:
+        report['input'] = input_summary
+    if audio_summary is not None:
+        report['audio'] = dict(audio_summary, worker_closed=audio.closed)
+    if watcher is not None:
+        report['settings_reloads'] = watcher.reloads
+    if vmu is not None:
+        if vmu.active:
+            print('Waiting for the VMU widget to return the card.', file=sys.stderr, flush=True)
+        returned = vmu.wait()
+        report['vmu'] = dict(simulation_steps_during_handoff=vmu_simulation_steps, returned=returned,
+                             visits=vmu.returns)
+    if subtitles is not None:
+        cue = subtitles.track.cue_at(capture_step if capture_step is not None else simulation_steps)
+        report['subtitles'] = dict(language=subtitles.track.language,
+                                   active_bounds=[cue.start_tick, cue.end_tick] if cue is not None else None)
+    if last is not None:
+        report.update(content=last.content, render_size=[last.report.width, last.report.height],
+                      texture_bindings=last.report.shader_texture_bindings,
+                      sampler_bindings=last.report.shader_sampler_bindings,
+                      fallbacks=[item.reason for item in last.hd_fallbacks])
+    return report
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    for option in ('build', 'settings-dll', 'settings', 'catalog'):
+        parser.add_argument('--' + option, type=Path, required=True)
+    limits = parser.add_mutually_exclusive_group()
+    limits.add_argument('--presents', type=int, help='close after this number of accepted Presents')
+    limits.add_argument('--seconds', type=int, help='close after a timed display sample')
+    parser.add_argument('--capture', type=Path, help='write a PNG before closing at the sample limit')
+    parser.add_argument('--export-jobs', type=Path, help='export the authored texture as a local SUPIR job')
+    parser.add_argument('--watch', action='store_true', help='apply display panel saves while the preview runs')
+    parser.add_argument('--motion', action='store_true', help='move the authored triangle at a fixed simulation rate')
+    parser.add_argument('--input-dll', type=Path, help='control the moving triangle using the Windows input DLL')
+    parser.add_argument('--audio-dll', type=Path, help='play local subtitle voices or the triangle reset cue')
+    parser.add_argument('--mute-audio', action='store_true', help='mute this preview audio session')
+    parser.add_argument('--vmu-config', type=Path, help='open a local VMU widget when Start is pressed')
+    parser.add_argument('--subtitle-track', type=Path, help='display a local UTF-8 subtitle timeline')
+    parser.add_argument('--subtitle-font', type=Path, help='use a local font for the subtitle track')
+    args = parser.parse_args()
+    if args.presents is not None and args.presents < 1:
+        parser.error('--presents must be positive')
+    if args.seconds is not None and args.seconds < 1:
+        parser.error('--seconds must be positive')
+    if args.capture is not None and ((args.presents is None and args.seconds is None) or args.capture.exists()):
+        parser.error('--capture requires a sample limit and a new PNG path')
+    if args.motion and args.export_jobs is not None:
+        parser.error('--export-jobs requires the textured checkerboard preview')
+    if args.mute_audio and args.audio_dll is None:
+        parser.error('--mute-audio requires --audio-dll')
+    if args.subtitle_font is not None and args.subtitle_track is None:
+        parser.error('--subtitle-font requires --subtitle-track')
+    try:
+        report = run_preview(args.build.resolve(), args.settings_dll.resolve(), args.settings.resolve(),
+                             args.catalog.resolve(), args.presents, args.capture, args.export_jobs, watch=args.watch,
+                             motion=args.motion, seconds=args.seconds, input_dll=args.input_dll,
+                             audio_dll=args.audio_dll, mute_audio=args.mute_audio, vmu_config=args.vmu_config,
+                             subtitle_track=args.subtitle_track, subtitle_font=args.subtitle_font)
+    except (OSError, ValueError, RuntimeError) as error:
+        parser.exit(1, f'{error}\n')
+    print(json.dumps(report, indent=2))

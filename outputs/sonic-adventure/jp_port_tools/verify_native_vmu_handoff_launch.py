@@ -20,7 +20,9 @@ WINDOW_PHASE, RECLAIM_PHASE, READY_PHASE = 1, 2, 4
 EXPORT_FAILED = 7
 READ_READY, READ_FAILED = 9, 10
 WM_CLOSE, WM_KEYDOWN, WM_KEYUP = 0x10, 0x100, 0x101
-VK_F5, VK_F7 = 0x74, 0x76
+VK_F5, VK_F7, VK_F8 = 0x74, 0x76, 0x77
+WAIT_TIMEOUT = 258
+GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL = 0x80000000, 1, 3, 0x80
 GWL_EXSTYLE, WS_EX_TOPMOST = -20, 0x8
 HANDOFF_WRITE, HANDOFF_SOUND, HANDOFF_HIDDEN, HANDOFF_WIDGET = 1, 2, 4, 8
 # The in-process fixture needs at most eight 4-ms guest quanta for its write.
@@ -42,7 +44,10 @@ def bounded(fn, seconds=12):
     raise AssertionError('Timed out waiting for the VMU window or card')
 
 
-def verify(build, window, seeder, automatic=False, widget=False, start_widget=False, readback=False):
+def verify(build, window, seeder, automatic=False, widget=False, start_widget=False, readback=False, *,
+           guest_return=False):
+    if guest_return and not (automatic and readback and (widget or start_widget)):
+        raise ValueError('F8 verification needs automatic export, widget mode and host readback')
     dll = build / 'jp_native_vmu_fs.dll'
     manifest = build / 'build_verification.json'
     assert sha(dll) == json.loads(manifest.read_bytes())['DLL_sha256']
@@ -66,6 +71,7 @@ def verify(build, window, seeder, automatic=False, widget=False, start_widget=Fa
     send = bind(user, 'SendMessageTimeoutW', C.c_ssize_t, P, U, C.c_size_t,
                 C.c_ssize_t, U, U, C.POINTER(C.c_size_t))
     open_process = bind(kernel, 'OpenProcess', P, U, I, U)
+    open_file = bind(kernel, 'CreateFileW', P, C.c_wchar_p, U, U, P, U, U, P)
     wait = bind(kernel, 'WaitForSingleObject', U, P, U)
     close_handle = bind(kernel, 'CloseHandle', I, P)
     checks = []
@@ -197,40 +203,65 @@ def verify(build, window, seeder, automatic=False, widget=False, start_widget=Fa
                           'host started the card-backed window directly in widget mode')
                 expected = before[:PAGE] + EXPECTED_PAGE + before[PAGE + SIZE:]
 
-                def save_button_cycle():
+                def press_guest_a():
                     # The fixture repeats firmware writes while A is held.
-                    # Release it and let the guest return to flash before F5.
+                    # Release it and let the guest return to flash before saving.
                     key_message(active, WM_KEYDOWN, ord('Z'))
                     time.sleep(GUEST_SETTLE_SECONDS)
                     key_message(active, WM_KEYUP, ord('Z'))
                     time.sleep(GUEST_SETTLE_SECONDS)
+
+                def save_button_cycle():
+                    press_guest_a()
                     key_message(active, WM_KEYDOWN, VK_F5)
                     # Read only after the atomic replacement handler returns.
                     return sdk.card.read_bytes() == expected
 
-                try:
-                    bounded(save_button_cycle)
-                except AssertionError as error:
-                    actual = sdk.card.read_bytes()
-                    raise AssertionError(
-                        f'VMU checkpoint probe failed; saved prefix {actual[PAGE:PAGE+8].hex()}, '
-                        f'expected {EXPECTED_PAGE[:8].hex()}, '
-                        f'card bytes outside guest page changed: '
-                        f'{actual[:PAGE] != before[:PAGE] or actual[PAGE+SIZE:] != before[PAGE+SIZE:]}'
-                    ) from error
-                check(True, 'delivered an A press and release to the real window before F5')
-                check(True, 'window checkpoint reached the original SDK image byte-for-byte')
-                if widget or start_widget:
-                    check(window_style(active, GWL_EXSTYLE) & WS_EX_TOPMOST,
-                          'widget stayed pinned through its checkpoint')
-                if automatic:
-                    check(request_return() == request_return() == 0,
-                          'host can request return twice from an active VMU window')
-                    assert state().phase == WINDOW_PHASE
+                if guest_return:
+                    press_guest_a()
+                    reader = open_file(str(sdk.card), GENERIC_READ, FILE_SHARE_READ, None,
+                                       OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None)
+                    check(reader not in (None, P(-1).value), 'Windows reader prevents card replacement')
+                    try:
+                        key_message(active, WM_KEYDOWN, VK_F8)
+                        check(wait(process, 0) == WAIT_TIMEOUT and state().phase == WINDOW_PHASE,
+                              'failed F8 left the real widget running with the card')
+                        check(sdk.card.read_bytes() == before,
+                              'failed F8 preserved the entire last committed card')
+                        check(window_style(active, GWL_EXSTYLE) & WS_EX_TOPMOST,
+                              'failed F8 left the widget pinned')
+                        check(read_file(DATA_NAME, second, 1) < 0,
+                              'host readback remains unavailable while the widget retains the card')
+                    finally:
+                        assert close_handle(reader)
+                    key_message(active, WM_KEYDOWN, VK_F8)
                 else:
-                    assert post(active, WM_CLOSE, 0, 0)
+                    try:
+                        bounded(save_button_cycle)
+                    except AssertionError as error:
+                        actual = sdk.card.read_bytes()
+                        raise AssertionError(
+                            f'VMU checkpoint probe failed; saved prefix {actual[PAGE:PAGE+8].hex()}, '
+                            f'expected {EXPECTED_PAGE[:8].hex()}, '
+                            f'card bytes outside guest page changed: '
+                            f'{actual[:PAGE] != before[:PAGE] or actual[PAGE+SIZE:] != before[PAGE+SIZE:]}'
+                        ) from error
+                    check(True, 'delivered an A press and release to the real window before F5')
+                    check(True, 'window checkpoint reached the original SDK image byte-for-byte')
+                    if widget or start_widget:
+                        check(window_style(active, GWL_EXSTYLE) & WS_EX_TOPMOST,
+                              'widget stayed pinned through its checkpoint')
+                    if automatic:
+                        check(request_return() == request_return() == 0,
+                              'host can request return twice from an active VMU window')
+                        assert state().phase == WINDOW_PHASE
+                    else:
+                        assert post(active, WM_CLOSE, 0, 0)
                 check(wait(process, 5000) == 0, 'actual window closed and released its lease')
                 active = None
+                if guest_return:
+                    check(sdk.card.read_bytes() == expected,
+                          'F8 retry saved the guest page and preserved all surrounding card bytes')
                 check(competitor['open'](0) == 0, 'another owner acquired the card immediately after close')
                 try:
                     blocked = state()
@@ -325,11 +356,14 @@ if __name__ == '__main__':
         parser.add_argument(field, type=Path)
     parser.add_argument('--automatic', action='store_true')
     parser.add_argument('--readback', action='store_true')
+    parser.add_argument('--guest-return', action='store_true', help='use F8 with a blocked first save')
     view = parser.add_mutually_exclusive_group()
     view.add_argument('--widget', action='store_true')
     view.add_argument('--start-widget', action='store_true')
     args = parser.parse_args()
+    if args.guest_return and not (args.automatic and args.readback and (args.widget or args.start_widget)):
+        parser.error('--guest-return requires --automatic, --readback and a widget mode')
     print(json.dumps(verify(*(getattr(args, field).resolve() for field in
                              ('build', 'window', 'seeder')), automatic=args.automatic,
                             widget=args.widget, start_widget=args.start_widget,
-                            readback=args.readback), indent=2))
+                            readback=args.readback, guest_return=args.guest_return), indent=2))

@@ -1,7 +1,7 @@
 """Verify rendered pixels and upload sizes for the authored texture presets."""
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import ctypes as C
 from fractions import Fraction
 import json
@@ -35,16 +35,11 @@ def expected_checkerboard(side):
     return values
 
 
-def verify(workspace, build, output):
-    manifest = build / 'build_verification.json'
-    proof = json.loads(manifest.read_bytes())
-    assert 'texture_quality_base_sha256' in proof
-    for name, checksum in proof['authored_source_sha256'].items():
-        assert sha(workspace / name) == checksum, name
-    renderer, frames = Path(proof['DLL']), Path(proof['frames_DLL'])
-    assert sha(renderer) == proof['DLL_sha256'] and sha(frames) == proof['frames_DLL_sha256']
-    output.mkdir()
-    results = []
+@contextmanager
+def checkerboard_frame(frames):
+    """Own the authored texture and retained triangle until the caller is done."""
+    def checked_cleanup(function, *args):
+        assert function(*args) == 0
 
     with ExitStack() as cleanup:
         runtime = Runtime(frames)
@@ -57,6 +52,7 @@ def verify(workspace, build, output):
         assert bind(lib, 'jp_queue_initialize', I, S)(2 << 20) == 0
         cleanup.callback(bind(lib, 'jp_queue_shutdown', None))
         assert bind(lib, 'jp_frames_initialize', I, U, U, S)(8, 8, 2 << 20) == 0
+        cleanup.callback(checked_cleanup, bind(lib, 'jp_frames_shutdown', I))
 
         source = bytearray(176)
         for side, offset in ((1, 6), (2, 8), (4, 16), (8, 48)):
@@ -93,6 +89,24 @@ def verify(workspace, build, output):
         frame = Q()
         assert bind(lib, 'jp_queue_status', I)() == 0
         assert bind(lib, 'jp_frames_submit', I, C.POINTER(Q))(C.byref(frame)) == 0
+
+        cleanup.callback(checked_cleanup, bind(lib, 'jp_frame_release', I, Q), frame.value)
+        yield runtime, frame
+
+
+def verify(workspace, build, output):
+    manifest = build / 'build_verification.json'
+    proof = json.loads(manifest.read_bytes())
+    assert 'texture_quality_base_sha256' in proof
+    for name, checksum in proof['authored_source_sha256'].items():
+        assert sha(workspace / name) == checksum, name
+    renderer, frames = Path(proof['DLL']), Path(proof['frames_DLL'])
+    assert sha(renderer) == proof['DLL_sha256'] and sha(frames) == proof['frames_DLL_sha256']
+    output.mkdir()
+    results = []
+
+    with ExitStack() as cleanup:
+        _, frame = cleanup.enter_context(checkerboard_frame(frames))
 
         gpu = GPU(renderer)
         cleanup.callback(gpu.close, gpu.handle)
@@ -131,9 +145,6 @@ def verify(workspace, build, output):
             results.append(dict(texture_percent=percent, top_level=[side, side] if percent else None,
                                 uploaded_texels=texels, decoded_texels=report.decoded_texels,
                                 pixels_checked=size * size))
-
-        assert bind(lib, 'jp_frame_release', I, Q)(frame.value) == 0
-        assert bind(lib, 'jp_frames_shutdown', I)() == 0
 
     result = dict(results=results, renderer_sha256=sha(renderer), frames_sha256=sha(frames),
                   manifest_sha256=sha(manifest), verifier_sha256=sha(Path(__file__).resolve()),

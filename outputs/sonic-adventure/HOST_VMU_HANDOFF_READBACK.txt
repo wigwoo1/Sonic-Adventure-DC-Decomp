@@ -25,3 +25,16 @@ Run its verifier with --automatic --widget --readback. The test uses
 authored data on a temporary card. It verifies an exact full upload and
 readback through the widget, rejects missing or incorrectly sized files,
 and verifies that SDK commands still complete independently.
+
+Repeat with --automatic --start-widget --readback to cover direct compact
+startup. Both modes were verified after fixing topmost placement on the
+test desktop. The report is
+analysis/host_vmu_widget_topmost_readback_verification.json.
+
+Append --guest-return to either widget command to test the player's F8
+workflow. This path starts with an unsaved guest write. A Windows reader
+blocks the first F8, so the widget keeps the card and the previous image
+stays intact. Once the reader releases the card, a second F8 saves and
+closes the widget. The host then remounts the card and reads both the guest
+file and unchanged companion file. Evidence is in
+analysis/host_vmu_widget_f8_host_readback_verification.json.

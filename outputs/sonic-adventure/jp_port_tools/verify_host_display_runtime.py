@@ -36,11 +36,19 @@ def verify_texture_capture(display, reader, frame, config, header, proof, output
     try:
         assert display.settings.texture_percent == 0
         records = display.capture_texture_jobs(captured, config, jobs)
-        assert len(records) == 2 and all(row['status'] == 'exported' for row in records)
+        assert len(records) == 2 and all(row['status'] == 'exported' for row in records), records
         assert sorted(len(row['bindings']) for row in records) == [1, 2]
         assert {binding['tcw'] for row in records for binding in row['bindings']} == set(words)
         colors = {read_job(Path(row['job']))[2].getpixel((0, 0)) for row in records}
         assert colors == {(255, 0, 0, 255), (0, 255, 0, 255)}
+        mixed_catalog = TextureCatalog(output / 'mixed-catalog')
+        retained = reader.identify(captured, tsp, words[0])
+        broken = reader.identify(captured, tsp, words[1])
+        mixed_catalog.install(retained, 16, 16, b'\x92\x63\xdb\xff' * (16 * 16))
+        mixed_catalog.path(broken).write_bytes(b'invalid')
+        mixed = reader.collect_with_fallbacks(captured, mixed_catalog, config.budget)
+        assert {entry.surface_word for entry in mixed.entries} == {word & 0x1fffff for word in words[::2]}
+        assert [(item.reason, item.identity) for item in mixed.fallbacks] == [('invalid', broken.sha256)]
         files = {path: sha(path) for path in jobs.glob('*/*')}
         relocated = display.capture_texture_jobs(frame, config, jobs)
         assert len(relocated) == 1 and relocated[0]['status'] == 'reused'
@@ -57,11 +65,67 @@ def verify_texture_capture(display, reader, frame, config, header, proof, output
         raise AssertionError('A released frame was accepted for texture export')
     return dict(texture_bindings=3, unique_jobs=2, relocated_frame_reused=True,
                 texture_off_capture_verified=True, changed_scale_rejected=True,
+                valid_replacements_survived_corrupt_neighbor=True,
                 released_frame_rejected=True,
                 original_job_files_sha256={str(path.relative_to(jobs)): digest for path, digest in files.items()})
 
 
-def verify(workspace, build, output, compiler, capture_jobs=False):
+def verify_fallbacks(runtime, frame, config, catalog, identity, read, output):
+    failure = fixture.Failure()
+    native_draw = runtime.draw
+    settings = Settings(320, 240, 50, 120, 16, 9, 75, 1)
+    runtime.apply(Settings(320, 240, 50, 120, 16, 9, 75, 0))
+    original = runtime.render(frame, config)
+
+    def pixels():
+        data = C.create_string_buffer(320 * 240 * 4)
+        assert read(runtime.window, data, len(data), C.byref(failure)) == 0
+        return data.raw
+
+    original_pixels = pixels()
+    runtime.apply(settings)
+    path = catalog.path(identity)
+    valid = path.read_bytes()
+    reduced = fixture.Config.from_buffer_copy(config)
+    reduced.budget = max(512 * 512 * 4, original.report.accounted_payload_bytes + 256 * 1024)
+    checks = []
+
+    def check(reason, active_config, attempts):
+        runtime.apply(settings)
+        with patch.object(runtime, 'draw', wraps=native_draw) as draw:
+            rendered = runtime.render(frame, active_config)
+            assert draw.call_count == attempts, reason
+            assert rendered.hd_uploads == 0 and rendered.uploaded_texels == original.uploaded_texels, reason
+            assert [item.reason for item in rendered.hd_fallbacks] == [reason], rendered.hd_fallbacks
+            assert pixels() == original_pixels and runtime.settings.hd_textures == 1, reason
+            assert runtime.render(frame, active_config).hd_fallbacks == rendered.hd_fallbacks
+            assert draw.call_count == attempts + 1, reason
+        checks.append(reason)
+
+    try:
+        runtime.catalog = TextureCatalog(output / 'missing-catalog')
+        check('missing', config, 1)
+        runtime.catalog = catalog
+        path.write_bytes(valid[:-1])
+        check('invalid', config, 1)
+        catalog.install(identity, 1024, 1024, b'\x92\x63\xdb\xff' * (1024 * 1024))
+        check('budget', reduced, 1)
+        catalog.install(identity, 512, 512, b'\x92\x63\xdb\xff' * (512 * 512))
+        check('render-budget', reduced, 2)
+        preview = output / 'original-texture-fallback.png'
+        png(preview, 320, 240, pixels())
+    finally:
+        runtime.catalog = catalog
+        path.write_bytes(valid)
+        runtime.apply(settings)
+
+    restored = runtime.render(frame, config)
+    assert restored.hd_uploads == 1 and not restored.hd_fallbacks and pixels() != original_pixels
+    return dict(original_pixels_matched=checks, original_texture_uploads=original.uploaded_texels,
+                restored_hd_uploads=restored.hd_uploads, preview_sha256=sha(preview))
+
+
+def verify(workspace, build, output, compiler, capture_jobs=False, fallback_checks=False):
     output.mkdir()
     native = workspace / 'outputs/sonic-adventure/native'
     sources = [native / name for name in ('host_display_settings_win32.c', 'host_frame_timing.c',
@@ -83,6 +147,7 @@ def verify(workspace, build, output, compiler, capture_jobs=False):
     source_header = None
     results = []
     capture_proof = None
+    fallback_proof = None
     bind = fixture.bind
     I, P, Q, S, U = fixture.I, fixture.P, fixture.Q, fixture.S, fixture.U
 
@@ -104,7 +169,7 @@ def verify(workspace, build, output, compiler, capture_jobs=False):
         post_quit = bind(C.WinDLL('user32'), 'PostQuitMessage', None, I)
 
         def probe(window, frame, settings, aw, ah, render, percent, rect, report, uploaded, failure):
-            nonlocal capture_proof
+            nonlocal capture_proof, fallback_proof
             if not results:
                 reader = FrameTextures(renderer, frame_lib)
                 identity = reader.identify(frame, *source_header)
@@ -117,6 +182,9 @@ def verify(workspace, build, output, compiler, capture_jobs=False):
                 assert store.save(Settings(320, 240, 50, 120, 16, 9, 75, 1)) == 0
                 try:
                     with DisplayRuntime(window, renderer, frame_lib, store, 60, catalog) as runtime:
+                        if fallback_checks:
+                            fallback_proof = verify_fallbacks(runtime, frame, config, catalog, identity, read, output)
+                            assert runtime.clock_rebase(C.byref(runtime.clock))
                         for mode in ('HD', 'Off'):
                             if mode == 'Off':
                                 prior = runtime.clock.timing.simulation_phase
@@ -151,6 +219,7 @@ def verify(workspace, build, output, compiler, capture_jobs=False):
                             assert (last.report.width, last.report.height) == ((160, 90) if mode == 'HD' else (180, 135))
                             # 75% of the 16x16 HD replacement has 12x12, 6x6, 3x3, 1x1 mips.
                             assert (last.uploaded_texels, last.hd_uploads) == ((190, 1) if mode == 'HD' else (0, 0))
+                            assert not last.hd_fallbacks
 
                             runtime.render(frame, config)
                             w, h = runtime.settings.output_width, runtime.settings.output_height
@@ -193,6 +262,9 @@ def verify(workspace, build, output, compiler, capture_jobs=False):
     if capture_jobs:
         assert capture_proof
         result['texture_job_capture'] = capture_proof
+    if fallback_checks:
+        assert fallback_proof
+        result['hd_fallback'] = fallback_proof
     evidence = json.dumps(result, indent=2)
     (output / 'verification.json').write_text(evidence + '\n', encoding='utf-8')
     print(evidence)
@@ -203,6 +275,7 @@ if __name__ == '__main__':
     for name in ('workspace', 'build', 'output', 'compiler'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--capture-jobs', action='store_true')
+    parser.add_argument('--fallback-checks', action='store_true')
     args = parser.parse_args()
     verify(args.workspace.resolve(), args.build.resolve(), args.output.resolve(), args.compiler.resolve(),
-           capture_jobs=args.capture_jobs)
+           capture_jobs=args.capture_jobs, fallback_checks=args.fallback_checks)

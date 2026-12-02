@@ -30,6 +30,24 @@ class Replacement(C.Structure):
                 ('rgba', C.c_void_p), ('bytes', C.c_size_t)]
 
 
+class TextureBudgetError(ValueError):
+    """The replacement exceeds the remaining catalog payload budget."""
+
+
+@dataclass(frozen=True)
+class TextureFallback:
+    reason: str
+    surface_word: int | None = None
+    identity: str | None = None
+
+
+@dataclass(frozen=True)
+class CatalogSelection:
+    entries: object
+    buffers: list
+    fallbacks: tuple
+
+
 def rgba_size(width, height):
     if not 1 <= width <= 8192 or not 1 <= height <= 8192:
         raise ValueError('HD texture dimensions must be between 1 and 8192')
@@ -85,7 +103,7 @@ class TextureCatalog:
                 raise ValueError('Unknown HD texture format')
             size = validate_dimensions(identity, width, height)
             if budget is not None and size > budget:
-                raise ValueError('The HD replacement list exceeds its memory budget')
+                raise TextureBudgetError('The HD replacement list exceeds its memory budget')
             rgba = file.read(size + 1)
         if len(rgba) != size or hashlib.sha256(rgba).digest() != checksum:
             raise ValueError('HD texture pixels do not match their stored checksum or dimensions')
@@ -152,6 +170,10 @@ class FrameTextures:
         return tuple(references.values())
 
     def collect(self, frame, catalog, budget, palette=(), stride=0):
+        selection = self.collect_with_fallbacks(frame, catalog, budget, palette, stride)
+        return selection.entries, selection.buffers
+
+    def collect_with_fallbacks(self, frame, catalog, budget, palette=(), stride=0):
         identities = {}
         ambiguous = set()
         for tsp, tcw in self.references(frame, budget):
@@ -161,16 +183,29 @@ class FrameTextures:
             identities[word] = identity
         entries = []
         buffers = []
+        fallbacks = []
         for word, identity in sorted(identities.items()):
             if word in ambiguous or identity is None:
+                fallbacks.append(TextureFallback('ambiguous' if word in ambiguous else 'unidentified', word))
                 continue
-            payload = catalog.load(identity, budget)
-            if payload is None:
-                continue
-            width, height, rgba = payload
-            budget -= len(rgba)
-            pixels = C.create_string_buffer(rgba, len(rgba))
-            buffers.append(pixels)
-            entries.append(Replacement(word, width, height, C.cast(pixels, C.c_void_p), len(rgba)))
+            try:
+                payload = catalog.load(identity, budget)
+                if payload is not None:
+                    width, height, rgba = payload
+                    pixels = C.create_string_buffer(rgba, len(rgba))
+                    buffers.append(pixels)
+                    entries.append(Replacement(word, width, height, C.cast(pixels, C.c_void_p), len(rgba)))
+                    budget -= len(rgba)
+                    continue
+                reason = 'missing'
+            except TextureBudgetError:
+                reason = 'budget'
+            except ValueError:
+                reason = 'invalid'
+            except OSError:
+                reason = 'unavailable'
+            except MemoryError:
+                reason = 'allocation'
+            fallbacks.append(TextureFallback(reason, word, identity.sha256))
         # Keep the buffers alive until the synchronous native render completes.
-        return (Replacement * len(entries))(*entries), buffers
+        return CatalogSelection((Replacement * len(entries))(*entries), buffers, tuple(fallbacks))

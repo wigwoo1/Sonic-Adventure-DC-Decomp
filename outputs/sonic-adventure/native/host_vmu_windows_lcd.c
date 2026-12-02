@@ -441,6 +441,19 @@ static void render(HDC dc, const RECT *client, const struct view *view)
     SelectObject(dc, prior_font);
 }
 
+static int pin_widget(HWND window, int x, int y)
+{
+    if (!SetWindowPos(window, HWND_TOPMOST, x, y, WIDGET_WIDTH, WIDGET_HEIGHT, SWP_NOACTIVATE))
+        return 0;
+    if (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST)
+        return 1;
+    /* A newly created window can accept the placement without becoming topmost. */
+    const UINT order_only = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    return SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, order_only) &&
+           SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, order_only) &&
+           (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST);
+}
+
 static void toggle_widget(HWND window, struct view *view)
 {
     if (view->compact) {
@@ -466,8 +479,11 @@ static void toggle_widget(HWND window, struct view *view)
         int x = min(max(view->restore_window.left, work.left), max(work.left, work.right - WIDGET_WIDTH));
         int y = min(max(view->restore_window.top, work.top), max(work.top, work.bottom - WIDGET_HEIGHT));
         view->compact = 1;
-        if (!SetWindowPos(window, HWND_TOPMOST, x, y, WIDGET_WIDTH, WIDGET_HEIGHT, SWP_NOACTIVATE)) {
+        if (!pin_widget(window, x, y)) {
             view->compact = 0;
+            const RECT large = view->restore_window;
+            SetWindowPos(window, HWND_NOTOPMOST, large.left, large.top,
+                         large.right - large.left, large.bottom - large.top, SWP_NOACTIVATE);
             if (view->restore_maximized)
                 ShowWindow(window, SW_MAXIMIZE);
         }
