@@ -1,0 +1,30 @@
+Windows scene texture quality
+
+The authored renderer accepts 100%, 75%, 50%, 25%, and Off for scene textures,
+independently of render resolution. The reduced settings area-filter the decoded
+RGBA8 mip levels before upload. The GPU receives a smaller valid mip chain and
+the original encoded surface is preserved. Off uses the vertex/material-color
+shader and performs no scene texture decode, upload, or sampling.
+
+Clang 22.1.3 built with warnings treated as errors. Five synthetic RGB565
+checkerboard cases matched 184,320 sampled backbuffer pixels and completed five
+DXGI Presents. Including mip levels, the GPU received 85, 46, 21, 5 and 0 texels
+at 100%, 75%, 50%, 25% and Off, respectively. The existing 491,158-check renderer
+suite, its 1,033 direct-render checks, and the render-scale test also passed.
+
+These checks qualify the original scene texture path with generated inputs.
+HD replacements and SUPIR are separate unfinished work. Applying the saved
+panel preferences in native gameplay also remains unfinished. Overall project
+completion remains approximately 10%.
+
+Run from the workspace root with the qualified scaled-window build and fresh
+local output folders.
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_texture_quality.py --workspace . --baseline work/sonic-adventure/jp-native-scaled-window-v1 --output work/sonic-adventure/jp-native-texture-quality-local
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_texture_quality.py --workspace . --build work/sonic-adventure/jp-native-texture-quality-local --output work/sonic-adventure/jp-native-texture-quality-local-proof
+
+The test writes real backbuffer PNGs for 100%, 75%, and Off. The preserved
+evidence is analysis/host_texture_quality_verification.json.
+
+Direct3D texture resource documentation
+https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_texture2d_desc
