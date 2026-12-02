@@ -8,6 +8,10 @@ import sys
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from host_subtitles import (
+    read_language_preference, read_subtitle_library, resolve_language, save_language_preference,
+)
+
 
 class Settings(C.Structure):
     _fields_ = [(name, C.c_uint32) for name in (
@@ -48,8 +52,9 @@ class DisplayPanel:
     ASPECTS = ('Fill window', '4:3', '16:9', '21:9')
     FRAME_RATES = ('60', '120', '240')
     TEXTURES = ('Off', '25%', '50%', '75%', '100%')
+    LANGUAGE_LABELS = {'en': 'English (en)', 'ja': 'Japanese (ja)'}
 
-    def __init__(self, window, store, preview=None):
+    def __init__(self, window, store, preview=None, subtitle_library=None):
         self.store = store
         self.window = window
         self.preview = preview
@@ -64,6 +69,7 @@ class DisplayPanel:
         self.summary = tk.StringVar(window)
         self.status = tk.StringVar(window)
         self.controls = {}
+        self.languages = {}
 
         style = ttk.Style(window)
         style.configure('PanelTitle.TLabel', font=('Segoe UI', 19, 'bold'))
@@ -93,8 +99,17 @@ class DisplayPanel:
                   style='PanelDetail.TLabel', wraplength=414).grid(
             row=11, column=0, columnspan=2, sticky='w', pady=(0, 12))
 
+        action_row = 12
+        if subtitle_library is not None:
+            default, tracks = read_subtitle_library(subtitle_library)
+            selected = resolve_language(default, tracks, read_language_preference(Path(store.path)))
+            self.languages = {self.LANGUAGE_LABELS.get(code, code): code for code in tracks}
+            self.values['language'] = tk.StringVar(window, value=self.LANGUAGE_LABELS.get(selected, selected))
+            self.add_option(main, action_row, 'Preview language', 'language', tuple(self.languages))
+            self.controls['language'].bind('<<ComboboxSelected>>', self.save_preview_language)
+            action_row += 1
         actions = ttk.Frame(main)
-        actions.grid(row=12, column=0, columnspan=2, sticky='ew')
+        actions.grid(row=action_row, column=0, columnspan=2, sticky='ew')
         self.reset_button = ttk.Button(actions, text='Restore defaults', command=self.reset)
         self.reset_button.pack(side='left')
         if preview is not None:
@@ -103,7 +118,7 @@ class DisplayPanel:
         self.save_button = ttk.Button(actions, text='Save', command=self.save)
         self.save_button.pack(side='right')
         ttk.Button(actions, text='Close', command=window.destroy).pack(side='right', padx=(0, 8))
-        ttk.Label(main, textvariable=self.status).grid(row=13, column=0, columnspan=2,
+        ttk.Label(main, textvariable=self.status).grid(row=action_row + 1, column=0, columnspan=2,
                                                      sticky='w', pady=(8, 0))
         self.set_values(settings)
         window.bind('<Control-s>', lambda _event: self.save())
@@ -171,11 +186,22 @@ class DisplayPanel:
             self.status.set('Could not save settings. The previous file is preserved.')
         return False
 
+    def save_preview_language(self, _event=None):
+        try:
+            save_language_preference(Path(self.store.path), self.languages[self.values['language'].get()])
+        except OSError:
+            self.status.set('Could not save the preview language. This window can still use it.')
+        else:
+            self.status.set('Preview language saved.')
+
     def open_preview(self):
         if self.preview_process is not None or not self.save():
             return
         try:
-            self.preview_process = subprocess.Popen(self.preview)
+            command = list(self.preview)
+            if self.languages:
+                command += ['--subtitle-language', self.languages[self.values['language'].get()]]
+            self.preview_process = subprocess.Popen(command)
         except OSError:
             self.status.set('Could not start the display preview.')
             return
@@ -193,11 +219,19 @@ class DisplayPanel:
         self.status.set('Preview closed.' if code == 0 else 'Preview exited with an error. See the console.')
 
 
-def preview_command(dll, settings, build, catalog):
+def preview_command(dll, settings, build, catalog, *, subtitle_library=None, subtitle_font=None,
+                    audio_dll=None, voice_ffmpeg=None):
     script = Path(__file__).with_name('host_display_preview.py').resolve()
-    return [sys.executable, '-B', str(script), '--build', str(build.resolve()),
-            '--settings-dll', str(dll.resolve()), '--settings', str(settings.resolve()),
-            '--catalog', str(catalog.resolve()), '--watch']
+    command = [sys.executable, '-B', str(script), '--build', str(build.resolve()),
+               '--settings-dll', str(dll.resolve()), '--settings', str(settings.resolve()),
+               '--catalog', str(catalog.resolve()), '--watch']
+    if subtitle_library is not None:
+        command.extend(['--motion', '--subtitle-library', str(subtitle_library.resolve()), '--watch-language'])
+        for flag, path in (('--subtitle-font', subtitle_font), ('--audio-dll', audio_dll),
+                           ('--voice-ffmpeg', voice_ffmpeg)):
+            if path is not None:
+                command.extend([flag, str(path.resolve())])
+    return command
 
 
 def main():
@@ -206,14 +240,26 @@ def main():
     parser.add_argument('--settings', required=True, type=Path, help='Settings file to edit')
     parser.add_argument('--preview-build', type=Path, help='Enable the renderer preview button')
     parser.add_argument('--catalog', type=Path, help='Local HD catalog for the preview')
+    parser.add_argument('--subtitle-library', type=Path, help='Enable language selection for the preview')
+    parser.add_argument('--subtitle-font', type=Path, help='Font file for the selected caption track')
+    parser.add_argument('--preview-audio-dll', type=Path, help='Enable preview voice playback')
+    parser.add_argument('--voice-ffmpeg', type=Path, help='FFmpeg executable for preview ADX voices')
     args = parser.parse_args()
     if (args.preview_build is None) != (args.catalog is None):
         parser.error('--preview-build and --catalog must be supplied together')
-    command = (preview_command(args.dll, args.settings, args.preview_build, args.catalog)
+    if args.subtitle_library is not None and args.preview_build is None:
+        parser.error('--subtitle-library requires --preview-build and --catalog')
+    if args.subtitle_library is None and any((args.subtitle_font, args.preview_audio_dll, args.voice_ffmpeg)):
+        parser.error('Caption fonts and voice playback require --subtitle-library')
+    if args.voice_ffmpeg is not None and args.preview_audio_dll is None:
+        parser.error('--voice-ffmpeg requires --preview-audio-dll')
+    command = (preview_command(args.dll, args.settings, args.preview_build, args.catalog,
+                               subtitle_library=args.subtitle_library, subtitle_font=args.subtitle_font,
+                               audio_dll=args.preview_audio_dll, voice_ffmpeg=args.voice_ffmpeg)
                if args.preview_build is not None else None)
     window = tk.Tk()
     try:
-        DisplayPanel(window, SettingsStore(args.dll.resolve(), args.settings.resolve()), command)
+        DisplayPanel(window, SettingsStore(args.dll.resolve(), args.settings.resolve()), command, args.subtitle_library)
     except (OSError, ValueError) as error:
         window.withdraw()
         messagebox.showerror('Display settings', str(error), parent=window)

@@ -60,6 +60,11 @@ class WindowsAudio:
         if code:
             raise RuntimeError(f'Could not drain preview audio ({code})')
 
+    def discard_queued(self):
+        code = bind(self.library, 'jp_audio_discard_queued', I)()
+        if code:
+            raise RuntimeError(f'Could not discard queued preview audio ({code})')
+
     def info(self):
         status = Info()
         code = self.snapshot(C.byref(status))

@@ -117,13 +117,15 @@ def verify_8k_output(command, store, settings, catalog_path, output):
     return results
 
 
-def verify_fixed_step_motion(command, store, settings, output):
+def verify_fixed_step_motion(command, store, settings, output, interpolate=False):
     results = []
+    mode = 'interpolated' if interpolate else 'motion'
+    extra = ('--interpolate-motion', '--present-mode', 'buffered') if interpolate else ()
     for fps in (60, 120, 240):
         assert store.save(Settings(320, 320, 100, fps, 0, 0, 0, 0)) == 0
         settings_hash = sha(settings)
-        screenshot = output / f'motion-{fps}.png'
-        run = subprocess.run([*command[:-2], '--motion', '--seconds', '1', '--capture', str(screenshot)],
+        screenshot = output / f'{mode}-{fps}.png'
+        run = subprocess.run([*command[:-2], '--motion', *extra, '--seconds', '1', '--capture', str(screenshot)],
                              capture_output=True, text=True, timeout=30)
         assert run.returncode == 0, run.stderr
         report = json.loads(run.stdout)
@@ -131,7 +133,15 @@ def verify_fixed_step_motion(command, store, settings, output):
         assert elapsed >= 1_000_000_000 and ticks == elapsed * 60 // 1_000_000_000
         assert report['presentation_intervals'] == elapsed * fps // 1_000_000_000
         assert 0 < report['presents'] <= report['presentation_intervals']
-        assert 0 < report['motion_frames_captured'] <= ticks + 1
+        assert 0 < report['motion_frames_captured']
+        if interpolate:
+            pose_step = report['capture_pose_step']
+            assert ticks - 1 <= pose_step < ticks
+            if fps > 60:
+                assert report['interpolated_substep_frames'] > 2
+        else:
+            pose_step = ticks
+            assert report['motion_frames_captured'] <= ticks + 1
         assert report['capture_simulation_step'] == ticks and report['all_native_frames_released']
         assert report['render_size'] == [320, 320] and report['settings']['fps'] == fps
         assert not any(report[key] for key in ('uploaded_texels', 'texture_bindings', 'sampler_bindings'))
@@ -139,20 +149,21 @@ def verify_fixed_step_motion(command, store, settings, output):
             rgb = image.convert('RGB')
             bounds = ImageChops.difference(rgb, Image.new('RGB', rgb.size, rgb.getpixel((0, 0)))).getbbox()
         assert bounds is not None
-        remaining_shift = 40 * math.sin(ticks * math.pi / 90)
+        remaining_shift = 40 * math.sin(pose_step * math.pi / 90)
         expected_bounds = (50 + remaining_shift, 50, 270 + remaining_shift, 245)
         assert all(abs(value - expected) <= 3 for value, expected in zip(bounds, expected_bounds)), bounds
         assert sha(settings) == settings_hash
         report.update(triangle_bounds=bounds, screenshot_sha256=sha(screenshot))
         results.append(report)
-    by_tick = {}
-    for row in results:
-        tick = row['simulation_steps']
-        assert by_tick.setdefault(tick, row['screenshot_sha256']) == row['screenshot_sha256']
+    if not interpolate:
+        by_tick = {}
+        for row in results:
+            tick = row['simulation_steps']
+            assert by_tick.setdefault(tick, row['screenshot_sha256']) == row['screenshot_sha256']
     return results
 
 
-def verify(build, settings_dll, output, *, verify_8k=False, verify_motion=False):
+def verify(build, settings_dll, output, *, verify_8k=False, verify_motion=False, verify_interpolation=False):
     output.mkdir()
     script = Path(__file__).with_name('host_display_preview.py')
     settings = output / 'display-settings.bin'
@@ -221,6 +232,9 @@ def verify(build, settings_dll, output, *, verify_8k=False, verify_motion=False)
         evidence['output_8k'] = verify_8k_output(command, store, settings, catalog.path(identity), output)
     if verify_motion:
         evidence['fixed_step_motion'] = verify_fixed_step_motion(command, store, settings, output)
+    if verify_interpolation:
+        evidence['interpolated_motion'] = verify_fixed_step_motion(command, store, settings, output,
+                                                                    interpolate=True)
     report = json.dumps(evidence, indent=2) + '\n'
     (output / 'verification.json').write_text(report, encoding='utf-8')
     print(report, end='')
@@ -232,6 +246,8 @@ if __name__ == '__main__':
         parser.add_argument('--' + option, type=Path, required=True)
     parser.add_argument('--verify-8k', action='store_true', help='also verify full 8K backbuffer captures')
     parser.add_argument('--verify-motion', action='store_true', help='also verify motion at 60, 120 and 240 FPS targets')
+    parser.add_argument('--verify-interpolation', action='store_true', help='verify optional sub-tick poses')
     args = parser.parse_args()
     verify(args.build.resolve(), args.settings_dll.resolve(), args.output.resolve(),
-           verify_8k=args.verify_8k, verify_motion=args.verify_motion)
+           verify_8k=args.verify_8k, verify_motion=args.verify_motion,
+           verify_interpolation=args.verify_interpolation)

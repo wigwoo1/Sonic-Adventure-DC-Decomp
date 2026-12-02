@@ -23,6 +23,26 @@ the DirectX window to reopen the preview from the panel. With no catalog
 entry, HD uses the original authored texture.
 Texture Off draws the green vertex color and skips texture sampling.
 
+Private local preview bundle
+
+To move the qualified Windows preview libraries together, stage them in a
+new folder. The bundle manifest stores relative filenames and SHA-256
+hashes. The frame library contains external SDK code. Keep this bundle
+local, outside the public research archive.
+
+```powershell
+$bundle = "$work/private-preview-local"
+python -B outputs/sonic-adventure/jp_port_tools/build_local_preview_bundle.py --build $renderer --settings-build "$work/jp-host-display-runtime-proof-v1" --input-build "$work/jp-native-peripheral-input-v4" --audio-build "$work/preview-audio-native-build-v1" --output $bundle
+python -B outputs/sonic-adventure/jp_port_tools/host_display_preview.py --build $bundle --settings $settings --catalog $catalog
+```
+
+The preview finds the bundled settings DLL and checks every bundled DLL
+before starting. You can pass the bundled input or audio DLL paths to the
+usual optional flags. The source tools and Python environment are still
+needed. The relocation test copied the bundle, renamed the test copy,
+and launched it from a separate working directory on the same PC.
+See analysis/host_display_preview_local_bundle_verification.json.
+
 To start the preview directly from PowerShell, run:
 
 ```powershell
@@ -56,6 +76,16 @@ Add --motion to draw an authored moving triangle. The triangle advances at
 current pose until the next step. You can add --seconds 1 --capture PNG_PATH
 to save the pose at the end of a timed run. The textured checkerboard stays
 the default and supports texture job export.
+
+Add --interpolate-motion with --motion to draw intermediate poses using
+the frame clock's fractional tick. The interpolation displays motion
+up to one tick behind the simulation. Reset presses snap to the reset
+position immediately. Subtitle and input timing still use completed
+simulation ticks.
+
+Add --verify-motion --verify-interpolation to the display preview
+verifier to check both paths. Simulation, pose, caption and input
+results are in analysis/host_display_preview_interpolation_verification.json.
 
 Timed subtitles
 
@@ -97,6 +127,45 @@ The preview draws the glyphs as untextured geometry, so Texture Off displays
 captions without sampling textures. This format has not been bound to the
 game's retail message IDs or English dialogue timing.
 
+To select a language at launch, save a library JSON beside the local
+track folders:
+
+```json
+{
+  "version": 1,
+  "default_language": "ja",
+  "tracks": {"en": "en/track.json", "ja": "ja/track.json"}
+}
+```
+
+Pass --motion --subtitle-library PATH_TO_LIBRARY.json --subtitle-language en.
+The preview selects the exact language or its base language, then uses
+the library default if neither is listed. It loads the selected track's
+captions and voices together. Each track declares its own matching language
+and uses voice paths relative to its own folder. Use --subtitle-font to
+select a local font with the needed glyphs. The preview report lists the
+requested and selected languages. Evidence for authored English and
+Japanese tracks is in analysis/host_display_preview_languages_verification.json.
+
+You can also add --subtitle-library PATH_TO_LIBRARY.json to the display
+panel command. Choose Preview language, then click Open preview. The
+same selector can change the language while the preview is open.
+To hear the selected track's voices, supply --preview-audio-dll
+PATH_TO_AUDIO.dll. Optional --subtitle-font and --voice-ffmpeg paths have
+the same purpose as in the direct preview command. Selecting a language
+saves it beside the display settings file with a .language.json suffix.
+A later panel or direct launch with the same settings path reads the
+saved language. An explicit --subtitle-language overrides it for that
+launch. Use Save for display changes. Evidence is in
+analysis/host_display_panel_language_persistence_verification.json.
+
+For the direct preview command, add --watch-language to apply saved
+language changes while it runs. The preview loads the new track off its
+render thread, then switches captions and queued voices at the current
+simulation tick. Samples already delivered to the Windows audio device
+may finish playing. Preview audio verification used a muted session.
+See analysis/host_display_preview_live_language_verification.json.
+
 To play dialogue with a cue, add a voice field such as
 `"voice": "voices/line-one.wav"` to its JSON entry and pass --audio-dll
 to the preview. Use 48 kHz PCM16 mono or stereo WAVs inside the track
@@ -117,6 +186,23 @@ clock. Its audio report records this preparation time as startup_render_ns.
 With voiced cues loaded, the audio stream plays dialogue. Add --mute-audio
 to test playback without playing it through speakers. You can display the
 same subtitle track silently by omitting --audio-dll.
+
+Presentation modes
+
+The preview starts in waitable mode. Add --present-mode buffered to use
+the ordinary DXGI swapchain with nonblocking Present retries. Both modes
+use the saved FPS target and a fixed 60 Hz simulation.
+
+Run benchmark_host_preview_8k.py with --build, --settings-dll and --output
+to measure accepted Presents in four-second samples. Run again with
+--present-mode buffered and a fresh output folder to compare. The test
+uses the moving triangle with Texture Off at 1080p and 8K. Results vary
+with the GPU, desktop and workload. Accepted Presents count successful
+API submissions. Physical scanout and gameplay frame rate remain
+unverified.
+
+See analysis/host_display_preview_8k_pacing_verification.json for both
+benchmark matrices and the full 8K static HD pixel comparison.
 
 To control the triangle yourself, add --motion --input-dll and the path to
 the qualified input DLL. For example, use

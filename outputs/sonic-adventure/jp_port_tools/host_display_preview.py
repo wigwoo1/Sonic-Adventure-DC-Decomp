@@ -13,7 +13,10 @@ import time
 from hd_texture_catalog import TextureCatalog
 from host_display_panel import SettingsStore
 from host_display_runtime import OutputResizeError
-from host_subtitles import SubtitleGeometry, SubtitleTrack
+from host_live_subtitles import LiveSubtitleSelection
+from host_preview_build import preview_libraries
+from host_subtitles import SubtitleGeometry, SubtitleTrack, read_language_preference, select_subtitle_track
+from host_try_present_runtime import TryPresentRuntime
 from host_vmu_round_trip import VmuRoundTrip
 from host_voice_cues import VOICE_QUEUE_FRAMES, VoiceTimeline, load_voices
 from host_waitable_display_runtime import WaitableDisplayRuntime
@@ -29,6 +32,7 @@ from verify_native_texture_quality import checkerboard_frame
 PAD_A, PAD_START, PAD_LEFT, PAD_RIGHT = 4, 8, 64, 128
 AXIS_DEAD_ZONE, POSITION_SCALE = 16, 512
 RESTORE_WINDOW_FLAGS = 0x0004 | 0x0010  # SWP_NOZORDER | SWP_NOACTIVATE
+PHASE_DENOMINATOR = 1_000_000_000
 
 
 class SettingsWatch:
@@ -99,20 +103,26 @@ class SettingsWatch:
 
 
 class MovingTriangle:
-    """Keep one rendered pose for the current simulation tick."""
+    """Keep one retained pose until its simulation tick or visual position changes."""
 
     def __init__(self, queue, display):
         self.queue = queue
         self.display = display
         self.frame = None
         self.step = None
+        self.pose = None
         self.captured = 0
+        self.interpolated_frames = 0
 
-    def acquire(self, step, offset=None, rectangles=()):
-        if self.step != step:
+    def acquire(self, step, offset=None, rectangles=(), pose_step=None):
+        pose = step, pose_step, offset
+        if self.pose != pose:
+            if self.step == step:
+                self.interpolated_frames += 1
             self.close()
-            self.frame = self.queue.capture(step, offset, rectangles)
+            self.frame = self.queue.capture(step if pose_step is None else pose_step, offset, rectangles)
             self.step = step
+            self.pose = pose
             self.captured += 1
         return self.frame
 
@@ -121,7 +131,7 @@ class MovingTriangle:
             self.display.forget_frame(self.frame)
             if self.queue.release(self.frame):
                 raise RuntimeError('Could not retire the moving preview frame')
-            self.frame = self.step = None
+            self.frame = self.step = self.pose = None
 
 
 class PreviewControls:
@@ -130,15 +140,17 @@ class PreviewControls:
         self.reset_cue = reset_cue
         self.start_vmu = start_vmu
         self.position = 0
+        self.previous_position = 0
         self.reset_presses = 0
 
     def advance(self, steps):
         for _ in range(steps):
+            self.previous_position = self.position
             pad = self.device.next_pad()
             if self.start_vmu is not None and pad.press & PAD_START:
                 self.start_vmu()
             if pad.press & PAD_A:
-                self.position = 0
+                self.previous_position = self.position = 0
                 self.reset_presses += 1
                 if self.reset_cue is not None:
                     self.reset_cue.trigger()
@@ -151,15 +163,21 @@ class PreviewControls:
             limit = 8 * POSITION_SCALE
             self.position = min(limit, max(-limit, self.position + axis))
 
+    def visual_offset(self, fraction):
+        return (self.previous_position + (self.position - self.previous_position) * fraction) / POSITION_SCALE
+
 
 @contextmanager
-def open_display(renderer, frames, store, catalog):
+def open_display(renderer, frames, store, catalog, *, present_mode='waitable'):
     """Own the native device, window and display session on the caller's thread."""
     settings = store.load()
     video = C.CDLL(str(renderer))
     open_device = bind(video, 'jp_gpu_open', I, P, P)
     close_device = bind(video, 'jp_gpu_close', None, P)
-    open_window = bind(video, 'jp_window_open_waitable', I, P, U, U, I, P, P)
+    modes = {'waitable': ('jp_window_open_waitable', WaitableDisplayRuntime),
+             'buffered': ('jp_window_open', TryPresentRuntime)}
+    window_entry, runtime = modes[present_mode]
+    open_window = bind(video, window_entry, I, P, U, U, I, P, P)
     close_window = bind(video, 'jp_window_close', None, P)
     device, window, failure = P(), P(), Failure()
 
@@ -173,7 +191,7 @@ def open_display(renderer, frames, store, catalog):
         if code:
             raise RuntimeError(f'Could not open the preview window ({code}, {failure.hresult:#x})')
         cleanup.callback(close_window, window)
-        display = cleanup.enter_context(WaitableDisplayRuntime(
+        display = cleanup.enter_context(runtime(
             window, renderer, frames, store, 60, catalog, target_budget=80 << 20,
             cache_budget=32 << 20, catalog_budget=16 << 20, texture_pool_budget=32 << 20))
         yield display, video
@@ -182,26 +200,40 @@ def open_display(renderer, frames, store, catalog):
 def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=None, jobs=None, *,
                 watch=False, motion=False, seconds=None, input_dll=None, input_source=None,
                 audio_dll=None, mute_audio=False, vmu_config=None, subtitle_track=None, subtitle_font=None,
-                voice_ffmpeg=None):
+                voice_ffmpeg=None, present_mode='waitable', interpolate_motion=False,
+                subtitle_library=None, subtitle_language=None, watch_language=False):
+    if present_mode not in ('waitable', 'buffered'):
+        raise ValueError('Choose waitable or buffered presentation.')
     if input_dll is not None and not motion:
         raise ValueError('Windows input requires the moving triangle preview.')
+    if interpolate_motion and not motion:
+        raise ValueError('Visual interpolation requires the moving triangle preview.')
     if vmu_config is not None and input_dll is None:
         raise ValueError('The VMU handoff requires Windows input.')
-    if subtitle_track is not None and not motion:
+    if subtitle_track is not None and subtitle_library is not None:
+        raise ValueError('Choose one subtitle track or a subtitle library.')
+    if (subtitle_language is not None or watch_language) and subtitle_library is None:
+        raise ValueError('Subtitle language selection requires a local subtitle library.')
+    if (subtitle_track is not None or subtitle_library is not None) and not motion:
         raise ValueError('Subtitles require the moving triangle preview.')
     subtitles = None
-    if subtitle_track is not None:
+    if subtitle_track is not None or subtitle_library is not None:
         font = subtitle_font or Path(os.environ['SystemRoot']) / 'Fonts' / 'segoeui.ttf'
-        subtitles = SubtitleGeometry(SubtitleTrack(subtitle_track), font)
+        if subtitle_library is not None and subtitle_language is None:
+            subtitle_language = read_language_preference(settings)
+        track = (select_subtitle_track(subtitle_library, subtitle_language) if subtitle_library is not None
+                 else SubtitleTrack(subtitle_track))
+        subtitles = SubtitleGeometry(track, font)
     clips = load_voices(subtitles.track, voice_ffmpeg) if audio_dll is not None and subtitles is not None else {}
-    if audio_dll is not None and input_dll is None and not clips:
+    if audio_dll is not None and input_dll is None and not clips and not watch_language:
         raise ValueError('Preview audio requires a voiced subtitle track or Windows input.')
     vmu = VmuRoundTrip.from_config(vmu_config) if vmu_config is not None else None
     vmu_simulation_steps = 0
-    manifest = json.loads((build / 'build_verification.json').read_bytes())
-    if 'window_waitable_base_sha256' not in manifest:
-        raise ValueError('Choose a renderer build with DXGI waitable-window support.')
-    renderer, frames = Path(manifest['DLL']), Path(manifest['frames_DLL'])
+    renderer, frames, bundle_settings = preview_libraries(build)
+    if settings_dll is None:
+        settings_dll = bundle_settings
+    if settings_dll is None:
+        raise ValueError('--settings-dll is required when using a renderer build directly.')
     store = SettingsStore(settings_dll, settings)
     watcher = SettingsWatch(settings) if watch else None
     catalog = TextureCatalog(catalog_dir)
@@ -210,11 +242,13 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
     simulation_steps = presents = hd_uploads = uploaded_texels = presentation_intervals = 0
     last = None
     capture_step = None
+    capture_pose_step = None
     controls = None
     input_summary = None
     audio_summary = None
     voices = None
     startup_render_ns = None
+    language_changes = []
 
     def advance(steps):
         nonlocal simulation_steps
@@ -225,20 +259,26 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
             voices.advance(simulation_steps)
 
     with (checkerboard_frame(frames) as (source, frame),
-          open_display(renderer, source.dll, store, catalog) as session, ExitStack() as cleanup):
+          open_display(renderer, source.dll, store, catalog, present_mode=present_mode) as session,
+          ExitStack() as cleanup):
         display, video = session
         hwnd = preview_window_handle() if watch or input_dll is not None else None
         if watcher is not None:
             watcher.hwnd = hwnd
+        live_subtitles = None
+        if watch_language:
+            live_subtitles = LiveSubtitleSelection(subtitle_library, settings,
+                                                    audio=audio_dll is not None, ffmpeg=voice_ffmpeg)
+            cleanup.callback(live_subtitles.close)
         triangle = MovingTriangle(TriangleQueue(source.dll), display) if motion else None
         if triangle is not None:
             cleanup.callback(triangle.close)
         audio = None
         cue = None
         if audio_dll is not None:
-            capacity = VOICE_QUEUE_FRAMES if clips else 8192
+            capacity = VOICE_QUEUE_FRAMES if clips or watch_language else 8192
             audio = cleanup.enter_context(WindowsAudio(audio_dll, muted=mute_audio, capacity_frames=capacity))
-            if clips:
+            if clips or watch_language:
                 voices = VoiceTimeline(subtitles.track, clips, audio)
             else:
                 cue = ResetCue(audio)
@@ -250,8 +290,14 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
             if triangle is None:
                 return frame.value
             offset = controls.position / POSITION_SCALE if controls is not None else None
+            pose_step = None
+            if interpolate_motion:
+                fraction = display.clock.timing.simulation_phase / PHASE_DENOMINATOR
+                pose_step = max(0, simulation_steps - 1 + fraction)
+                if controls is not None:
+                    offset = controls.visual_offset(fraction)
             rectangles = subtitles.rectangles_at(simulation_steps) if subtitles is not None else ()
-            return triangle.acquire(simulation_steps, offset, rectangles)
+            return triangle.acquire(simulation_steps, offset, rectangles, pose_step)
 
         if jobs is not None:
             exported = display.capture_texture_jobs(frame.value, config, jobs)
@@ -272,6 +318,19 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
                (seconds is None or elapsed_counter < seconds * frequency)):
             if watcher is not None:
                 watcher.poll(display)
+            if live_subtitles is not None:
+                update = live_subtitles.poll()
+                if update is not None:
+                    requested, track, updated_clips = update
+                    subtitle_language = requested
+                    if track.language != subtitles.track.language:
+                        if voices is not None:
+                            voices.switch_track(track, updated_clips, simulation_steps)
+                        subtitles.track = track
+                        triangle.close()
+                        display.pending_presentation = None
+                        language_changes.append(dict(requested=requested, language=track.language, tick=simulation_steps))
+                        print(f'Preview language changed to {track.language}.', file=sys.stderr, flush=True)
             outcome = display.step(advance, acquire, config)
             if outcome is None:
                 break
@@ -284,6 +343,8 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
             if presentation is not None:
                 if watcher is not None and presents == 0:
                     print('Preview is watching for display settings saves.', file=sys.stderr, flush=True)
+                if watch_language and presents == 0:
+                    print('Preview is watching for language changes.', file=sys.stderr, flush=True)
                 last = presentation
                 presents += 1
                 hd_uploads += presentation.hd_uploads
@@ -305,6 +366,7 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
             # Draw again because Present may discard the last swapchain backbuffer.
             display.render(acquire(), config)
             capture_step = triangle.step if triangle is not None else None
+            capture_pose_step = triangle.pose[1] if interpolate_motion else None
             width, height = settings_summary['output']
             pixels, failure = C.create_string_buffer(width * height * 4), Failure()
             read = bind(video, 'jp_window_readback', I, P, P, S, P)
@@ -315,15 +377,21 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
             audio_summary = cue.finish()
         if voices is not None:
             audio_summary = voices.finish()
+            if watch_language:
+                audio_summary['discarded_frames'] = audio.info().discarded
 
     report = dict(presents=presents, simulation_steps=simulation_steps, settings=settings_summary,
-                  hd_uploads=hd_uploads, uploaded_texels=uploaded_texels, playable=False)
+                  hd_uploads=hd_uploads, uploaded_texels=uploaded_texels, playable=False,
+                  present_mode=present_mode)
     if seconds is not None:
         report.update(elapsed_ns=elapsed_counter * 1_000_000_000 // frequency,
                       presentation_intervals=presentation_intervals)
     if triangle is not None:
         report.update(motion_frames_captured=triangle.captured, capture_simulation_step=capture_step,
                       all_native_frames_released=triangle.queue.live_frames() == 0)
+        if interpolate_motion:
+            report.update(interpolated_substep_frames=triangle.interpolated_frames,
+                          capture_pose_step=capture_pose_step)
     if input_summary is not None:
         report['input'] = input_summary
     if audio_summary is not None:
@@ -343,6 +411,10 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
         cue = subtitles.track.cue_at(capture_step if capture_step is not None else simulation_steps)
         report['subtitles'] = dict(language=subtitles.track.language,
                                    active_bounds=[cue.start_tick, cue.end_tick] if cue is not None else None)
+        if subtitle_library is not None:
+            report['subtitles']['requested_language'] = subtitle_language
+        if watch_language:
+            report['subtitles']['language_changes'] = language_changes
     if last is not None:
         report.update(content=last.content, render_size=[last.report.width, last.report.height],
                       texture_bindings=last.report.shader_texture_bindings,
@@ -353,8 +425,9 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for option in ('build', 'settings-dll', 'settings', 'catalog'):
+    for option in ('build', 'settings', 'catalog'):
         parser.add_argument('--' + option, type=Path, required=True)
+    parser.add_argument('--settings-dll', type=Path, help='settings library for a renderer build')
     limits = parser.add_mutually_exclusive_group()
     limits.add_argument('--presents', type=int, help='close after this number of accepted Presents')
     limits.add_argument('--seconds', type=int, help='close after a timed display sample')
@@ -362,12 +435,20 @@ if __name__ == '__main__':
     parser.add_argument('--export-jobs', type=Path, help='export the authored texture as a local SUPIR job')
     parser.add_argument('--watch', action='store_true', help='apply display panel saves while the preview runs')
     parser.add_argument('--motion', action='store_true', help='move the authored triangle at a fixed simulation rate')
+    parser.add_argument('--interpolate-motion', action='store_true',
+                        help='interpolate displayed motion between completed simulation ticks')
+    parser.add_argument('--present-mode', choices=('waitable', 'buffered'), default='waitable',
+                        help='select the DXGI presentation queue mode')
     parser.add_argument('--input-dll', type=Path, help='control the moving triangle using the Windows input DLL')
     parser.add_argument('--audio-dll', type=Path, help='play local subtitle voices or the triangle reset cue')
     parser.add_argument('--voice-ffmpeg', type=Path, help='FFmpeg executable for local ADX voice clips')
     parser.add_argument('--mute-audio', action='store_true', help='mute this preview audio session')
     parser.add_argument('--vmu-config', type=Path, help='open a local VMU widget when Start is pressed')
-    parser.add_argument('--subtitle-track', type=Path, help='display a local UTF-8 subtitle timeline')
+    subtitle_source = parser.add_mutually_exclusive_group()
+    subtitle_source.add_argument('--subtitle-track', type=Path, help='display a local UTF-8 subtitle timeline')
+    subtitle_source.add_argument('--subtitle-library', type=Path, help='choose a locale from a local track library')
+    parser.add_argument('--subtitle-language', help='language to request from the local subtitle library')
+    parser.add_argument('--watch-language', action='store_true', help='apply local language changes while running')
     parser.add_argument('--subtitle-font', type=Path, help='use a local font for the subtitle track')
     args = parser.parse_args()
     if args.presents is not None and args.presents < 1:
@@ -380,17 +461,24 @@ if __name__ == '__main__':
         parser.error('--export-jobs requires the textured checkerboard preview')
     if args.mute_audio and args.audio_dll is None:
         parser.error('--mute-audio requires --audio-dll')
-    if args.voice_ffmpeg is not None and (args.audio_dll is None or args.subtitle_track is None):
-        parser.error('--voice-ffmpeg requires --audio-dll and --subtitle-track')
-    if args.subtitle_font is not None and args.subtitle_track is None:
-        parser.error('--subtitle-font requires --subtitle-track')
+    has_subtitles = args.subtitle_track is not None or args.subtitle_library is not None
+    if args.voice_ffmpeg is not None and (args.audio_dll is None or not has_subtitles):
+        parser.error('--voice-ffmpeg requires --audio-dll and a subtitle track or library')
+    if args.subtitle_font is not None and not has_subtitles:
+        parser.error('--subtitle-font requires a subtitle track or library')
+    if (args.subtitle_language is not None or args.watch_language) and args.subtitle_library is None:
+        parser.error('Language selection requires --subtitle-library')
     try:
-        report = run_preview(args.build.resolve(), args.settings_dll.resolve(), args.settings.resolve(),
+        settings_dll = args.settings_dll.resolve() if args.settings_dll is not None else None
+        report = run_preview(args.build.resolve(), settings_dll, args.settings.resolve(),
                              args.catalog.resolve(), args.presents, args.capture, args.export_jobs, watch=args.watch,
                              motion=args.motion, seconds=args.seconds, input_dll=args.input_dll,
                              audio_dll=args.audio_dll, mute_audio=args.mute_audio, vmu_config=args.vmu_config,
                              subtitle_track=args.subtitle_track, subtitle_font=args.subtitle_font,
-                             voice_ffmpeg=args.voice_ffmpeg)
+                             subtitle_library=args.subtitle_library, subtitle_language=args.subtitle_language,
+                             watch_language=args.watch_language,
+                             voice_ffmpeg=args.voice_ffmpeg, present_mode=args.present_mode,
+                             interpolate_motion=args.interpolate_motion)
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f'{error}\n')
     print(json.dumps(report, indent=2))

@@ -94,6 +94,12 @@ class VoiceTimeline:
         self.events = []
         self.dropped = 0
 
+    def switch_track(self, track, clips, tick):
+        self.stream.discard_queued()
+        self.track, self.clips = track, clips
+        self.current = None
+        self.advance(tick)
+
     def advance(self, tick):
         cue = self.track.cue_at(tick)
         if cue == self.current:

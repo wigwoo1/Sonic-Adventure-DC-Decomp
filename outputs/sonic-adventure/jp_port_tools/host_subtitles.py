@@ -4,14 +4,103 @@ from bisect import bisect_right
 from dataclasses import dataclass
 from functools import lru_cache
 import json
+import os
 from pathlib import Path
 import re
+from tempfile import NamedTemporaryFile
 
 
 MAX_TRACK_BYTES = 512 * 1024
+LANGUAGE_TAG = re.compile('[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*')
 PANEL_WIDTH, PANEL_HEIGHT = 300, 52
 PANEL_X, PANEL_Y = 10, 262
 UNIT = 64 / 320
+
+
+def read_packet(path, label):
+    with path.open('rb') as stream:
+        raw = stream.read(MAX_TRACK_BYTES + 1)
+    if len(raw) > MAX_TRACK_BYTES:
+        raise ValueError(f'The subtitle {label} exceeds 512 KiB.')
+    return json.loads(raw.decode('utf-8-sig'))
+
+
+def language_key(value):
+    if not isinstance(value, str) or not LANGUAGE_TAG.fullmatch(value):
+        raise ValueError('Choose a language tag such as en, en-US or ja.')
+    return value.lower()
+
+
+def read_subtitle_library(library):
+    packet = read_packet(library, 'library')
+    if (not isinstance(packet, dict) or set(packet) != {'version', 'default_language', 'tracks'} or
+            type(packet['version']) is not int or packet['version'] != 1 or not isinstance(packet['tracks'], dict)):
+        raise ValueError('Expected a version 1 subtitle library with a default language and a track map.')
+    root = library.parent.resolve()
+    tracks = {}
+    for language, filename in packet['tracks'].items():
+        key = language_key(language)
+        if key in tracks or not isinstance(filename, str):
+            raise ValueError(f'Invalid or repeated subtitle track for {language}.')
+        relative = Path(filename)
+        if relative.anchor or '..' in relative.parts or relative.suffix.lower() != '.json':
+            raise ValueError(f'The subtitle track for {language} must be a JSON file inside the library folder.')
+        track_path = (root / relative).resolve()
+        if not track_path.is_relative_to(root):
+            raise ValueError(f'The subtitle track for {language} must be a JSON file inside the library folder.')
+        tracks[key] = track_path
+    default = language_key(packet['default_language'])
+    if default not in tracks:
+        raise ValueError('The subtitle library default language needs a track.')
+    return default, tracks
+
+
+def resolve_language(default, tracks, requested=None):
+    if requested is None:
+        return default
+    key = language_key(requested)
+    return next((tag for tag in (key, key.split('-')[0]) if tag in tracks), default)
+
+
+def language_preference_file(settings):
+    return settings.with_name(settings.name + '.language.json')
+
+
+def read_language_preference(settings):
+    try:
+        packet = read_packet(language_preference_file(settings), 'language preference')
+        if isinstance(packet, dict) and packet.keys() == {'language'}:
+            return language_key(packet['language'])
+    except (OSError, ValueError):
+        # A missing or malformed preference should not block the library default.
+        pass
+    return None
+
+
+def save_language_preference(settings, language):
+    path = language_preference_file(settings)
+    data = json.dumps({'language': language_key(language)}) + '\n'
+    stage = None
+    try:
+        with NamedTemporaryFile(dir=path.parent, prefix='.preview-language-', mode='w',
+                                encoding='utf-8', delete=False) as stream:
+            stage = Path(stream.name)
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(stage, path)
+    finally:
+        if stage is not None:
+            stage.unlink(missing_ok=True)
+
+
+def select_subtitle_track(library, requested=None):
+    default, tracks = read_subtitle_library(library)
+    selected = resolve_language(default, tracks, requested)
+    track = SubtitleTrack(tracks[selected])
+    if track.language.lower() != selected:
+        raise ValueError(f'The subtitle library entry {selected} points to a track for {track.language}.')
+    return track
 
 
 @dataclass(frozen=True)
@@ -24,15 +113,11 @@ class Cue:
 
 class SubtitleTrack:
     def __init__(self, path):
-        with path.open('rb') as stream:
-            raw = stream.read(MAX_TRACK_BYTES + 1)
-        if len(raw) > MAX_TRACK_BYTES:
-            raise ValueError('The subtitle track exceeds 512 KiB.')
-        packet = json.loads(raw.decode('utf-8-sig'))
+        packet = read_packet(path, 'track')
         if (not isinstance(packet, dict) or set(packet) != {'version', 'language', 'cues'} or
                 type(packet['version']) is not int or packet['version'] != 1 or
                 not isinstance(packet['language'], str) or
-                not re.fullmatch('[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*', packet['language']) or
+                not LANGUAGE_TAG.fullmatch(packet['language']) or
                 not isinstance(packet['cues'], list)):
             raise ValueError('Expected a version 1 subtitle track with a language and a list of cues.')
         self.language = packet['language']

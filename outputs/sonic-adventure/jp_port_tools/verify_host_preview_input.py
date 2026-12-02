@@ -25,7 +25,7 @@ def expected_cue_hash():
     return f'{fnv(pcm):016x}'
 
 
-def verify(build, settings_dll, input_dll, output, *, audio_dll=None):
+def verify(build, settings_dll, input_dll, output, *, audio_dll=None, interpolate=False):
     output.mkdir()
     settings = output / 'display-settings.bin'
     catalog = output / 'local-catalog'
@@ -55,12 +55,15 @@ def verify(build, settings_dll, input_dll, output, *, audio_dll=None):
         screenshot = output / f'input-{fps}.png'
         report = run_preview(build, settings_dll, settings, catalog, motion=True, seconds=1,
                              capture=screenshot, input_dll=input_dll, input_source=scripted_pad,
-                             audio_dll=audio_dll, mute_audio=audio_dll is not None)
+                             audio_dll=audio_dll, mute_audio=audio_dll is not None,
+                             interpolate_motion=interpolate, present_mode='buffered' if interpolate else 'waitable')
         assert polls == report['simulation_steps'] == report['input']['polls']
         assert report['input'] == dict(polls=polls, source_kind=1, reset_presses=1,
                                        position_units=(13 - 4) * 127)
         assert report['all_native_frames_released'] and report['presents'] > 0
         assert report['capture_simulation_step'] == polls
+        if interpolate:
+            assert polls - 1 <= report['capture_pose_step'] < polls
         if audio_dll is not None:
             assert report['audio'] == dict(accepted_cues=1, dropped_cues=0, submitted_frames=1920,
                                           consumed_frames=1920, queued_frames=0,
@@ -99,6 +102,8 @@ if __name__ == '__main__':
     for option in ('build', 'settings-dll', 'input-dll', 'output'):
         parser.add_argument('--' + option, type=Path, required=True)
     parser.add_argument('--audio-dll', type=Path, help='also verify the muted reset cue in real WASAPI')
+    parser.add_argument('--interpolate-motion', action='store_true', help='verify input while rendering sub-tick poses')
     args = parser.parse_args()
     verify(args.build.resolve(), args.settings_dll.resolve(), args.input_dll.resolve(), args.output.resolve(),
-           audio_dll=args.audio_dll.resolve() if args.audio_dll is not None else None)
+           audio_dll=args.audio_dll.resolve() if args.audio_dll is not None else None,
+           interpolate=args.interpolate_motion)
