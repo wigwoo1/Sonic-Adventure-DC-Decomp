@@ -240,6 +240,11 @@ queued once per reset press and the Windows audio worker plays it at 48 kHz.
 If the audio queue is full, the preview counts the dropped cue and continues
 running. Add --mute-audio to mute only the preview's audio session.
 See JP_NATIVE_AUDIO.txt for the audio build and endpoint requirements.
+With both a voiced subtitle track and Windows input enabled, the same Windows
+audio stream mixes the reset tone over the voice. The mixer produces one block
+per 60 Hz simulation tick while a sound is active and reports overlapping and
+dropped frames. During a live language change, Windows may finish audio already
+handed to its device. The next mix keeps any remaining part of the reset effect.
 
 VMU widget from the preview
 
@@ -338,6 +343,9 @@ PCM bytes at the three pacing targets, including any samples skipped for
 late cues. Results are in analysis/host_display_preview_adx_verification.json.
 Repeated startup timing checks are in
 analysis/host_display_preview_voice_startup_verification.json.
+Run verify_host_preview_audio_mix.py with --build, --settings-dll,
+--input-dll, --audio-dll and --output to check the exact mixed PCM hash at
+all three pacing targets. See analysis/host_preview_audio_mix_verification.json.
 
 Run verify_host_preview_vmu.py with the qualified renderer, settings and
 input DLLs, plus the VMU filesystem DLL, window and authored fixture probe.

@@ -14,6 +14,7 @@ from hd_texture_catalog import TextureCatalog
 from host_display_panel import SettingsStore
 from host_display_runtime import OutputResizeError
 from host_live_subtitles import LiveSubtitleSelection
+from host_preview_audio_mix import PreviewAudioMixer
 from host_preview_build import preview_libraries
 from host_preview_input_map import InputMap, PAD_A, PAD_START, PAD_LEFT, PAD_RIGHT
 from host_subtitles import SubtitleGeometry, SubtitleTrack, read_language_preference, select_subtitle_track
@@ -247,11 +248,19 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
     input_summary = None
     audio_summary = None
     voices = None
+    mixer = None
     startup_render_ns = None
     language_changes = []
 
     def advance(steps):
         nonlocal simulation_steps
+        if mixer is not None:
+            for _ in range(steps):
+                controls.advance(1)
+                simulation_steps += 1
+                voices.advance(simulation_steps)
+                mixer.render()
+            return
         if controls is not None:
             controls.advance(steps)
         simulation_steps += steps
@@ -279,7 +288,10 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
             capacity = VOICE_QUEUE_FRAMES if clips or watch_language else 8192
             audio = cleanup.enter_context(WindowsAudio(audio_dll, muted=mute_audio, capacity_frames=capacity))
             if clips or watch_language:
-                voices = VoiceTimeline(subtitles.track, clips, audio)
+                if input_dll is not None:
+                    mixer = PreviewAudioMixer(audio)
+                    cue = ResetCue(mixer.effects)
+                voices = VoiceTimeline(subtitles.track, clips, mixer.voice if mixer is not None else audio)
             else:
                 cue = ResetCue(audio)
         if input_dll is not None:
@@ -314,6 +326,8 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
         origin, frequency = display.clock.last_counter, display.clock.frequency
         if voices is not None:
             voices.advance(0)
+            if mixer is not None:
+                mixer.render()
         elapsed_counter = 0
         while ((limit is None or presents < limit) and
                (seconds is None or elapsed_counter < seconds * frequency)):
@@ -326,7 +340,8 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
                     subtitle_language = requested
                     if track.language != subtitles.track.language:
                         if voices is not None:
-                            voices.switch_track(track, updated_clips, simulation_steps)
+                            next_audio_tick = simulation_steps + int(mixer is not None)
+                            voices.switch_track(track, updated_clips, next_audio_tick)
                         subtitles.track = track
                         triangle.close()
                         display.pending_presentation = None
@@ -374,12 +389,18 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
             if read(display.window, pixels, len(pixels), C.byref(failure)):
                 raise RuntimeError(f'Could not read the preview backbuffer ({failure.hresult:#x})')
             png(capture, width, height, pixels.raw)
-        if cue is not None:
+        if mixer is not None:
+            mixer.finish()
+            audio_summary = dict(accepted_cues=cue.accepted, dropped_cues=cue.dropped,
+                                 voice_cues=voices.events, dropped_voice_cues=voices.dropped,
+                                 mixed_overlap_frames=mixer.overlap, dropped_mix_frames=mixer.dropped,
+                                 **audio.summary())
+        elif cue is not None:
             audio_summary = cue.finish()
-        if voices is not None:
+        elif voices is not None:
             audio_summary = voices.finish()
-            if watch_language:
-                audio_summary['discarded_frames'] = audio.info().discarded
+        if voices is not None and watch_language:
+            audio_summary['discarded_frames'] = audio.info().discarded
 
     report = dict(presents=presents, simulation_steps=simulation_steps, settings=settings_summary,
                   hd_uploads=hd_uploads, uploaded_texels=uploaded_texels, playable=False,
@@ -442,7 +463,7 @@ if __name__ == '__main__':
                         help='select the DXGI presentation queue mode')
     parser.add_argument('--input-dll', type=Path, help='control the moving triangle using the Windows input DLL')
     parser.add_argument('--input-map', type=Path, help='apply a local preview action mapping')
-    parser.add_argument('--audio-dll', type=Path, help='play local subtitle voices or the triangle reset cue')
+    parser.add_argument('--audio-dll', type=Path, help='play local subtitle voices and the triangle reset cue')
     parser.add_argument('--voice-ffmpeg', type=Path, help='FFmpeg executable for local ADX voice clips')
     parser.add_argument('--mute-audio', action='store_true', help='mute this preview audio session')
     parser.add_argument('--vmu-config', type=Path, help='enable the preview action that opens the local VMU widget')

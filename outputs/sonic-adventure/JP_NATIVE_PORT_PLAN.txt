@@ -1088,3 +1088,24 @@ of these paths, environment-mapped strips and the full game-facing entry
 remain open. The Japanese source baseline is verified. The playable PC
 port, English localization and later platforms are in progress or pending.
 Overall completion is about 10%. See analysis/jp_native_simple_draw_review.json.
+
+Native Simple environment polygon GPU qualification
+The bounded environment quad and N-gon paths passed 24 native Windows
+presents using synthetic assets. The sampled backbuffer comparison covered
+unlit, smooth-lit and flat-lit clipping paths. Texture Off verified zero
+texture decoding, uploads and shader bindings. All 21 existing polygon
+packet cases reproduced the earlier report. Production model span provenance
+and integration through the game-facing entry remain open. Overall project
+completion remains about 10%.
+See analysis/jp_native_simple_environment_gpu_verification.json.
+
+Native Simple environment strip GPU qualification
+Eighteen native Windows presents cover clipped and continuous strips in
+three lighting modes. An asymmetric synthetic texture validates sampling
+through generated UVs after the live texture is released. The reference
+comparison checked 86,352 sampled pixels. Texture Off used no texture
+decoding, uploads or shader bindings. The nine historical strip cases
+and 24 environment polygon presents reproduced. Direct Dreamcast
+comparison and game-facing integration remain open. Overall completion
+remains about 10%.
+See analysis/jp_native_simple_environment_strip_gpu_verification.json.

@@ -16,7 +16,74 @@ model pointers and spans. The caller's matrix and scratch are restored.
 Twenty-one environment polygon and 3,341 projection regression checks
 passed on the same build.
 
-The fixture supplies its own model extents. Automatic game asset span
-registration, real character motion, shape motion, and GPU presentation
-still need verification. Generated code and the combined DLL stay local.
+The catalog scope now lets an asset owner supply memory regions instead of
+precomputing a span record for each model. Build with the same inputs and
+run verify_native_simple_sdk.py with --catalog. The native draw entry
+derives lengths for model points, normals, materials, meshsets, indices
+and UVs before calling the bounded dispatcher. The region table must
+remain live, sorted by base address and free of overlap during the scope.
+The owner provides reusable scratch for at least the model's meshset count.
+Use the model and meshset kinds for pointer-bearing records and the data
+kind for flat arrays. Offsets must line up with native element sizes.
+
+The synthetic fixtures verify both the direct pointer entry and the
+original action traversal, including interior pointers and wrong-kind
+records with the same size. Six malformed tables and ten rejected draw
+scenarios leave the queue and matrix state intact. All six manual-scope
+tests and the 42 existing environment polygon and strip GPU presents
+pass on the same DLL. The GPU regression uses the bounded renderer directly.
+
+Catalog bounds now cover optional polygon attributes and polygon normals
+per mesh record, and vertex colors and UVs per referenced corner. The
+index walk handles triangles, quads, N-gons and strips. It counts the
+corners in the supplied indices before calling the bounded renderer.
+Tests cover complete and undersized arrays in five shapes, including a
+strip with its winding flag set. Complete optional arrays preserve the
+packets produced by the current Simple renderer.
+
+The model-owner adapter builds a reusable catalog from the existing
+indexed record export. Allocate workspace with one region slot per
+owner record, pass the owner entry function to jp_simple_model_catalog_read,
+and open the draw scope with the returned region count. The adapter
+sorts address ranges, collapses exact aliases, and rejects conflicting
+overlaps. The owner and its data must remain live until after the last
+catalog scope. Rebuild the catalog when the owner changes its allocations.
+
+Run verify_native_simple_sdk.py with --catalog --owner-records to check
+the local model-owner ABI. The verification reads metadata from all
+3,322 owner records and independently confirms the 2,649 accepted
+regions. Direct and action draws use a synthetic owner fixture. The
+game's asset lifecycle still needs to open and close these draw scopes.
+Generated code and the combined DLL stay local. See
+analysis/jp_native_simple_owner_catalog_verification.json.
+
+The native catalog capture entry opens a scope, calls one synchronous
+draw producer, and closes the scope before returning a retained frame ID.
+It requires an empty command queue and a live asset owner. Prepared
+texture references become part of the recording once the producer starts.
+The caller owns the returned frame and can release the source owner once
+the capture succeeds. For separate actions already sharing a recording,
+keep using the manual begin and end methods.
+
+Run the SDK verifier with --catalog, --capture-renderer and --capture-output
+to exercise native capture and present a frame from an authored action.
+The test covers nested capture rejection, a nonempty earlier recording,
+a producer error, a missing model, full frame capacity and a retry.
+The retained frame still renders after the source vertex is edited, and
+its prepared texture survives release of the live texture. See
+analysis/jp_native_simple_catalog_capture_verification.json.
+
+Add --capture-settings-dll to that command to run the authored action
+through the same buffered Windows presentation loop as the display
+preview. At the 60, 120 and 240 FPS presentation targets, simulation
+stays on its 60 Hz clock. Rendering can capture a fractional pose between
+ticks. Each captured node pose is restored and every retained frame is
+released. The verifier compares the output pixels and the expected
+transformed vertices, with textures disabled throughout.
+See analysis/jp_native_simple_catalog_pacing_verification.json.
+
+Use of the optional values to alter shading remains open.
+See analysis/jp_native_simple_sdk_catalog_verification.json for the initial
+catalog evidence and analysis/jp_native_simple_optional_arrays_verification.json
+for the optional-array checks.
 Whole-project completion is about 10%.

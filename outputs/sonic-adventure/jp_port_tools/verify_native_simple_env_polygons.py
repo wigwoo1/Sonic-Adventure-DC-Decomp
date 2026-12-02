@@ -14,12 +14,8 @@ from verify_native_ninja_global import Control
 I,U,S,P,F=c.c_int32,c.c_uint32,c.c_size_t,c.c_void_p,c.c_float
 
 
-def main():
-    ap=argparse.ArgumentParser()
-    ap.add_argument('--build',type=Path,required=True)
-    ap.add_argument('--output',type=Path,required=True)
-    a=ap.parse_args()
-    b=json.loads((a.build/'build_verification.json').read_bytes())
+def verify(build, output, *, check_frame=None, payload=bytes(range(128))):
+    b=json.loads((build/'build_verification.json').read_bytes())
     assert digest(b['frames_DLL'])==b['frames_DLL_sha256']
     t=Runtime(b['frames_DLL'])
     f=t.dll
@@ -27,11 +23,14 @@ def main():
         return bind(f,n,result,*args)
     draw=api('jp_simple_draw_model_bounded',I,P,S,S,S,P,S,P)
     assert api('jp_queue_initialize',I,S)(1<<20)==0
+    if check_frame is not None:
+        assert api('jp_video_initialize',I,U,U,U,I)(640,480,0xff000000,1)==0
     assert api('jp_frames_initialize',I,U,U,S)(4,16,1<<20)==0
-    assert api('jp_queue_set_context',I,U,P)(0,(U*4)(0x8000000a,0x20800000,0x20800000,0))==0
+    # GPU fixtures need a depth state that renders onto a cleared target.
+    isp = 0xe0800000 if check_frame is not None else 0x20800000
+    assert api('jp_queue_set_context',I,U,P)(0,(U*4)(0x8000000a,isp,0x20800000,0))==0
     assert api('jp_simple_calc_initialize',I,U,S)(8,320)==0
     assert t.init(8,128,1<<20)==0
-    payload=bytes(range(128))
     info=Info()
     s=info.texsurface
     s.Type,s.BitDepth,s.PixelFormat,s.nWidth,s.nHeight,s.TextureSize,s.fSurfaceFlags=0x10000,1,0x08000000,8,8,128,4
@@ -112,6 +111,8 @@ def main():
         calc.value=drawn.value=0
         points[:]=[Vec(-.5,0,0 if near else 2),Vec(.5,0,2),Vec(0,.5,2),Vec(.5,.5,2),Vec(0,.75,2)]
         mat.flags=0x00600000|(0x100000 if alpha else 0)|{"unlit":0x02000000,"smooth":0,"flat":0x01000000}[lighting]
+        if check_frame is not None and alpha:
+            mat.flags |= 0x20000000  # Source one, destination zero.
         indices[:len(words)]=words
         span.indices=len(words)
         span.uvs=0
@@ -126,8 +127,9 @@ def main():
         assert used(1-lane)==0
         raw=c.string_at(data(lane),used(lane)) if used(lane) else b''
         mode=(0x82000028 if alpha else 0x80000028)|(2 if lighting=='smooth' else 0)
-        param=(0x00900000 if alpha else 0x20880000)|(tsp&63)
-        header=struct.pack('<4I4f',mode,0x20800000,param,tcw,.5,.75,.25,1)
+        alpha_param = 0x20900000 if check_frame is not None else 0x00900000
+        param=(alpha_param if alpha else 0x20880000)|(tsp&63)
+        header=struct.pack('<4I4f',mode,isp,param,tcw,.5,.75,.25,1)
         original_uv=[(.5,1),(.5,0),(1,.5),(1,.5),(.5,.5)]
         clipped_uv=[[.5,.5],[.75,.75],original_uv[1],original_uv[2]]
         coords=[clipped_uv,[original_uv[i] for i in (2,1,3)]] if near else [original_uv]
@@ -146,12 +148,18 @@ def main():
         else:
             assert not raw
         cases[lighting+'_'+name]=dict(calculated=calc_count,draw_counter=drawn.value,packet_hex=raw.hex())
-    with a.output.open('x') as out:
+        if check_frame is not None and calc_count:
+            check_frame(f, lighting+'_'+name, lane, raw, tcw & 0x1fffff)
+    with output.open('x') as out:
         json.dump(dict(cases=cases,dll_sha256=b['frames_DLL_sha256'],original_SH4_execution_compared=False,
-                       actual_GPU_present=False),out,indent=2)
+                       actual_GPU_present=check_frame is not None),out,indent=2)
         out.write('\n')
     print(len(cases),'environment polygon packet cases passed',flush=True)
 
 
 if __name__=='__main__':
-    main()
+    ap=argparse.ArgumentParser()
+    ap.add_argument('--build',type=Path,required=True)
+    ap.add_argument('--output',type=Path,required=True)
+    args=ap.parse_args()
+    verify(args.build,args.output)

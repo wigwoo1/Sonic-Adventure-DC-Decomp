@@ -24,6 +24,7 @@ def main():
     unit=baseline['sdk_motion_recipe']['units']['njMotionS']
     assert digest(motion)==unit['object_sha256']
     source=root/'outputs/sonic-adventure/native/jp_native_simple_sdk.c'
+    header=source.with_suffix('.h')
     obj=out/'simple_sdk.obj'
     dll=out/'jp_native_frames.dll'
     out.mkdir()
@@ -45,7 +46,8 @@ def main():
             raise RuntimeError(result.stderr.decode(errors='replace'))
     assert all(digest(x)==sha for x,sha in inputs.items())
     baseline.update(frames_DLL=str(dll),frames_DLL_sha256=digest(dll),simple_sdk=dict(
-        source_sha256=digest(source),motion_object_sha256=digest(motion),object_sha256=digest(obj),parent_sha256=digest(manifest),
+        source_sha256=digest(source),header_sha256=digest(header),motion_object_sha256=digest(motion),
+        object_sha256=digest(obj),parent_sha256=digest(manifest),
         link=link,commands=commands,unchanged_objects_sha256=inputs))
     (out/'build_verification.json').write_text(json.dumps(baseline,indent=2)+'\n')
     print('Original Simple motion linked with bounded SDK draw',flush=True)

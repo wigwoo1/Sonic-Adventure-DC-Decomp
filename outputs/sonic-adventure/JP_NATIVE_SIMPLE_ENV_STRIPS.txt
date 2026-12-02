@@ -14,6 +14,19 @@ unchanged shared matrix bytes and retained textures after release.
 Twelve environment triangle and two mixed model regressions also
 passed, along with 3,341 original projection comparisons.
 
-Verification covers the CPU queue and frame ownership. GPU
-presentation and direct Dreamcast strip comparison remain open.
+Native Windows GPU verification now covers unlit, smooth and flat
+environment strips. The fixtures include near-plane clipping and a
+four-vertex strip that produces two triangles. They use a synthetic
+asymmetric RGB565 texture to check sampling through the emitted UVs.
+The Windows renderer presents retained frames after the live texture
+is released. Eighteen presents matched the software reference at
+86,352 sampled pixels. Texture Off used zero texture decoding, uploads
+or texture and sampler bindings. The original nine CPU strip cases and
+24 environment polygon presents also reproduced.
+
+Run verify_native_simple_env_gpu.py with --strips, --build pointing to
+jp-native-simple-env-polygons-v3, --renderer-build pointing to
+jp-native-window-waitable-v1 and --output pointing to a new local
+directory. See analysis/jp_native_simple_environment_strip_gpu_verification.json.
+Direct Dreamcast comparison and game-facing integration remain open.
 Whole-project completion is about 10%.

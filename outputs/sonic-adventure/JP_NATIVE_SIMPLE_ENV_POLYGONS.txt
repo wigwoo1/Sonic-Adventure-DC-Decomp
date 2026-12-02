@@ -13,6 +13,21 @@ Fifteen flat polygon cases, nine environment strip cases and all 3,341
 projection comparisons passed.
 
 The bounded dispatcher covers all four Simple mesh encodings and the
-original supported material classes. The original game-facing entry,
-native model span provenance and GPU presentation remain open.
+original supported material classes. The original game-facing entry
+and native model span provenance remain open.
+
+The environment quad and N-gon fixtures also passed native D3D11 rendering
+and Win32 presentation. The GPU fixture uses authored visible depth and
+blend settings and a synthetic green RGB565 texture. It covers clipped
+and unclipped polygons in all three lighting modes. Each of the twelve
+valid cases presented with textures enabled and disabled. Across the
+24 backbuffers, 114,828 sampled pixels matched the software reference
+within two channel values. Texture Off used zero decoder/upload work and
+zero texture/sampler bindings. The 21 original packet results also matched
+their historical report.
+
+Run verify_native_simple_env_gpu.py with --build pointing to
+jp-native-simple-env-polygons-v3, --renderer-build pointing to
+jp-native-window-waitable-v1 and --output pointing to a new local
+directory. See analysis/jp_native_simple_environment_gpu_verification.json.
 Overall project completion is about 10%.
