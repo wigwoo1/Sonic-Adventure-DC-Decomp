@@ -1,0 +1,32 @@
+Opt-in Windows GPU texture reuse
+
+The Windows renderer can retain immutable GPU textures and samplers on a
+device. The cache matches the source bytes, texture layout, sampler settings,
+texture percentage, and palette or HD replacement. It can reuse the original
+texture across retained frames with different temporary surface addresses.
+If the HD input changes, the renderer uploads its new pixels. Texture Off
+bypasses the cache and selects the vertex-color shader.
+
+Call jp_window_set_texture_cache with a payload budget to enable reuse. Zero
+releases retained resources. The cache holds up to 32 entries and evicts the
+oldest inserted entries first. The payload budget covers copied inputs and
+retained RGBA texels, excluding driver overhead. A per-frame budget applies
+even on a hit. The existing renderer entry points keep their default behavior
+until a caller enables the cache.
+
+Clang 22.1.3 built against the qualified HD renderer with warnings treated as
+errors. The original test texture uploaded 85 texels on first use and zero on
+the repeated and relocated frames. The synthetic HD texture uploaded 341
+texels on first use and zero on a matching repeat. Readbacks were identical on
+hits. Tests also covered changed HD pixels, eviction, shutdown, and Texture Off.
+The five original texture presets matched 184,320 pixels again.
+
+Run with fresh output directories from the workspace root.
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_texture_cache.py --workspace . --baseline work/sonic-adventure/jp-native-hd-textures-v1 --output work/sonic-adventure/jp-native-texture-cache-local
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_texture_cache.py --workspace . --build work/sonic-adventure/jp-native-texture-cache-local --output work/sonic-adventure/jp-native-texture-cache-proof-local
+
+The preserved report is analysis/host_texture_cache_verification.json.
+The results verify reuse and the resource budget. Performance with gameplay
+and sustained 120 or 240 FPS remain unverified. Whole-project completion
+remains approximately 10%.
