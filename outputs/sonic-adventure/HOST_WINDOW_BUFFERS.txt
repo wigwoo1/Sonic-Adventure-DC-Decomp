@@ -1,0 +1,39 @@
+Optional three-buffer Windows swapchain
+
+The Windows renderer can open a regular swapchain with two or three color
+buffers. The existing open modes still create two buffers. Resizing preserves
+the selected count. The query reads the actual DXGI buffer count. The tests
+verify invalid counts, invalid output arguments and the requested count
+before and after rendering at each output resolution.
+
+Two runs used a two-, three-, three-, two-buffer sequence. Each sweep covered
+1080p, 4K and 8K in both orders. All samples used 1080p internal rendering, a
+1280×720 desktop client, texture sampling disabled and a 240 FPS submission
+target. The device and monitor remained the same. The compiler accepted the
+build with warnings treated as errors. All 48 timing samples and 32 aspect
+and pixel comparisons passed.
+
+8K Windows-accepted submissions per second, rounded
+
+Run    Initial two    First three    Second three    Final two
+1      62             62–70          61–68           13–14
+2      15–17          25–28          57–61           55–58
+
+The two-buffer baseline changed substantially during both runs. The data does
+not isolate a dependable throughput benefit from the third buffer. At 8K,
+one extra RGBA8 surface adds 132,710,400 bytes (126.6 MiB) of color payload
+before driver overhead. Two buffers remain the default. These trials measure
+submissions for a synthetic scene. Display refresh, input latency and
+gameplay remain unverified. Overall project estimate is 10%.
+
+Run from the workspace with the qualified waitable and settings builds.
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_window_buffers.py --workspace . --baseline work/sonic-adventure/jp-native-window-waitable-v1 --output work/sonic-adventure/jp-native-window-buffers-local
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_window_buffers.py --workspace . --build work/sonic-adventure/jp-native-window-buffers-local --settings-build work/sonic-adventure/jp-host-display-runtime-proof-v1 --output work/sonic-adventure/jp-host-window-buffers-local
+
+Raw data and hashes are in analysis/host_window_buffers_verification.json
+and analysis/host_window_buffers_repeat.json. The renderer DLL remains local.
+
+Microsoft references for flip-model buffers and preserving the buffer count
+https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/for-best-performance--use-dxgi-flip-model
+https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/d3d10-graphics-programming-guide-dxgi
