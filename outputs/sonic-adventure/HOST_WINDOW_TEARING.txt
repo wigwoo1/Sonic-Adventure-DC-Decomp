@@ -1,0 +1,39 @@
+Optional tearing-capable Windows swapchain
+
+The authored renderer now offers an opt-in window creation entry point.
+It checks DXGI_FEATURE_PRESENT_ALLOW_TEARING on that window's DXGI factory.
+When supported, it preserves the required creation flag across resizes.
+Interval-zero Presents pass the tearing flag in both blocking and
+nonblocking modes. Interval-one Presents omit the flag. The existing open
+entry point keeps its original behavior. Unsupported capability queries
+fall back to the original window path.
+
+The Windows build passed with warnings treated as errors. In two paired
+runs, the RTX 5070 Laptop GPU supported the optional mode. Both runs checked
+interval-one Present, invalid window rejection, and the standard aspect
+and pixel comparisons for both modes. Resizing continued to work through
+8K. All 24 approximately one-second samples ran the 60 Hz simulation one
+step per callback with no reported occlusion.
+
+Output       Default accepted Presents/s    Tearing enabled
+1920×1080    about 240                      about 240
+3840×2160    221–237                        198–237
+7680×4320     63–74                          51–71
+
+Both modes used the same 1280×720 client area and 1920×1080 internal render.
+The enabled mode did not improve throughput consistently on this desktop.
+The tests measure accepted submissions, including those that Windows may
+replace before display. Physical refresh, variable-refresh operation and
+visible tearing were outside the benchmark. Overall project estimate is 10%.
+
+Run from the project workspace with the verified local window-route build.
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_window_tearing.py --workspace . --baseline work/sonic-adventure/jp-native-window-route-v1 --output work/sonic-adventure/jp-native-window-tearing-local
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_window_tearing.py --workspace . --build work/sonic-adventure/jp-native-window-tearing-local --settings-build work/sonic-adventure/jp-host-display-runtime-proof-v1 --output work/sonic-adventure/jp-host-window-tearing-local
+
+The two reports are analysis/host_window_tearing_verification.json and
+analysis/host_window_tearing_repeat.json. The synthetic renderer build is a
+local artifact. The public archive contains preserved older research builds.
+
+Microsoft reference for tearing-capable DXGI swapchains
+https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/variable-refresh-rate-displays
