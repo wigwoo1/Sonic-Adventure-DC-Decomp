@@ -1,0 +1,28 @@
+Live Windows texture reuse
+
+The display coordinator can now enable the device texture cache for the
+lifetime of a display session. Its caller chooses the payload budget. The
+coordinator releases the retained resources on close, with renderer teardown
+as the fallback when the window has already closed.
+
+Four one-second samples used the same Windows window, a 240 FPS target and a
+60 Hz simulation. They alternated two retained frames whose identical source
+texture had different temporary surface addresses. The second pair reversed
+the cache order to reduce warm-up bias. Every sample ran 60 simulation steps
+and produced identical captured backbuffer pixels.
+
+The uncached samples completed 209 and 239 Presents and uploaded 71,269 and
+81,499 texels. The cached samples completed 178 and 240 Presents and uploaded
+341 texels each. The texture cache stayed within the configured 1 MiB budget,
+with 2,564 bytes retained in this scene. The test demonstrates removal of
+repeated uploads. Present counts varied, and an FPS gain remains unverified.
+
+Use the qualified texture cache renderer and saved display settings build.
+Run from the workspace in PowerShell with a fresh output folder.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_texture_performance.py --workspace . --build work/sonic-adventure/jp-native-texture-cache-v1 --settings-build work/sonic-adventure/jp-host-display-runtime-proof-v1 --output work/sonic-adventure/jp-host-texture-performance-local
+
+The output includes an actual GPU backbuffer capture and timing evidence. The
+existing five-mode texture test matched another 184,320 pixels. The preserved
+report is analysis/host_texture_performance_verification.json. Whole-project
+completion remains approximately 10%. Native gameplay remains unfinished.
