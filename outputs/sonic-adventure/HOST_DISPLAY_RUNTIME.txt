@@ -1,0 +1,32 @@
+Saved settings in the Windows renderer
+
+The display coordinator loads the panel's saved settings, opens the fixed-step
+Windows scheduler, and applies the requested output size, aspect, internal
+render scale and scene texture settings. A caller supplies the simulation
+callback and a retained frame to present. Presentation intervals can coalesce
+when the renderer is busy, while each due simulation step reaches the caller.
+
+Reloading a settings file updates the display and FPS limit while preserving
+the simulation phase. The coordinator uses the local catalog only when HD and
+textures are enabled. Texture Off reaches the vertex-color path, including
+when the saved HD toggle remains enabled. The coordinator leaves a queued
+Windows quit message for the application to handle.
+
+The test compiled the settings and timing components with warnings treated
+as errors, then applied two saved profiles to the same visible test window.
+At the 120 FPS target it used a 160×90 render, a 16:9 content area, and 190 HD
+texels per presentation. At the 240 FPS target it used a 180×135 render, a
+4:3 content area, and zero texture uploads. Each profile advanced 15 simulation
+steps. The test observed 29 and 35 Presents, respectively. These are short
+integration samples; sustained performance with game content is unverified.
+
+Set $clang to clang.exe and run with the qualified HD renderer and a fresh
+output folder.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_display_runtime.py --workspace . --build work/sonic-adventure/jp-native-hd-textures-v1 --compiler $clang --output work/sonic-adventure/jp-host-display-runtime-local
+
+The test writes two actual GPU backbuffer screenshots. It uses original
+synthetic assets and has no dependency on a retail disc. The older texture
+test also matched 184,320 pixels and completed five Presents. Preserved
+evidence is analysis/host_display_runtime_verification.json. Overall project
+completion remains approximately 10%. Native gameplay remains unfinished.
