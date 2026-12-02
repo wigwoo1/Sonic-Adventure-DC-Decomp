@@ -1,0 +1,33 @@
+Nonblocking Windows presentation at 8K
+
+The renderer offers an opt-in DXGI_PRESENT_DO_NOT_WAIT entry point. The paced
+coordinator advances simulation first. If the swapchain is busy or occluded,
+the coordinator keeps the staged backbuffer and retries it at a later due
+interval. It avoids rendering another frame during the retry. Reloading display
+settings discards the staged presentation. Counts reflect successful Presents.
+
+Clang 22.1.3 compiled with warnings treated as errors. Four roughly one-second
+samples used a 7680×4320 backbuffer, 1920×1080 internal rendering and a 240 FPS
+target. The blocking runs completed 20 and 23 Presents, with median Present
+call times of 47.8 and 48.1 ms. The nonblocking runs completed 20 and 24 Presents,
+with median call times of 0.045 and 0.043 ms. DXGI returned a busy status for
+220 and 216 attempts. The coordinator rendered one new frame per accepted
+Present, plus at most one staged frame. The 8K image matched the prior capture.
+
+Both nonblocking runs advanced all 60 simulation steps one at a time. The
+blocking runs sometimes caught up with three or seven steps in one callback.
+The test verifies better simulation responsiveness and continued frame
+submission. It leaves sustained 8K presentation throughput, physical scanout,
+and gameplay performance unverified. The smaller-window aspect tests passed.
+
+Use the qualified renderer and settings build with fresh output folders.
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_try_present.py --workspace . --baseline work/sonic-adventure/jp-native-target-pool-v1 --output work/sonic-adventure/jp-native-try-present-local
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_try_present.py --workspace . --build work/sonic-adventure/jp-native-try-present-local --settings-build work/sonic-adventure/jp-host-display-runtime-proof-v1 --output work/sonic-adventure/jp-host-try-present-local
+
+The preserved evidence is analysis/host_try_present_verification.json. The
+preview samples the actual 8K GPU backbuffer. Overall project completion
+remains approximately 10%.
+
+DXGI presentation flags
+https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/dxgi-present
