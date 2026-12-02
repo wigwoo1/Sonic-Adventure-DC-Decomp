@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from build_native_aspect_window import sha
 from host_display_panel import DisplayPanel, SettingsStore, preview_command
+from host_preview_build import read_manifest
 
 
 def capture(window, path):
@@ -44,9 +45,14 @@ def verify_preview(dll, build, output, screenshot):
     store = SettingsStore(dll, settings)
     command = preview_command(dll, settings, build, output / 'local catalog')
     command.extend(['--seconds', '4', '--capture', str(image)])
+    supports_limit = 'window_client_limit_base_sha256' in read_manifest(build / 'build_verification.json')
     window = tk.Tk()
-    panel = DisplayPanel(window, store, command)
-    panel.values['resolution'].set('640 × 480')
+    panel = DisplayPanel(window, store, command, preview_client_limit=supports_limit)
+    panel.values['resolution'].set('1920 × 1080' if supports_limit else '640 × 480')
+    if supports_limit:
+        assert not panel.fit_preview.get()
+        panel.fit_preview_control.invoke()
+        assert panel.fit_preview.get()
     panel.values['aspect'].set('16:9')
     panel.changed()
     process = None
@@ -58,7 +64,13 @@ def verify_preview(dll, build, output, screenshot):
                        side_effect=lambda args: launch(args, stdout=reports, stderr=notices)) as start:
                 panel.preview_button.invoke()
                 process = panel.preview_process
-                assert process is not None and store.load().output_width == 640
+                assert process is not None and store.load().output_width == (1920 if supports_limit else 640)
+                sent = start.call_args.args[0]
+                if supports_limit:
+                    index = sent.index('--window-max-size')
+                    assert sent[index + 1:index + 3] == ['1280', '720']
+                else:
+                    assert '--window-max-size' not in sent
                 assert panel.preview_button.instate(['disabled'])
                 panel.preview_button.invoke()
                 assert start.call_count == 1
@@ -69,11 +81,14 @@ def verify_preview(dll, build, output, screenshot):
             window.update()
             time.sleep(0.025)
         panel.values['aspect'].set('4:3')
+        if supports_limit:
+            panel.values['resolution'].set('2560 × 1440')
         panel.values['render'].set('25%')
         panel.values['fps'].set('120')
         panel.values['texture'].set('Off')
         panel.changed()
-        assert panel.summary.get() == 'Internal resolution 160 × 120'
+        assert panel.summary.get() == ('Internal resolution 480 × 360' if supports_limit
+                                       else 'Internal resolution 160 × 120')
         panel.save_button.invoke()
         assert store.load().texture_percent == 0
         if screenshot:
@@ -92,8 +107,14 @@ def verify_preview(dll, build, output, screenshot):
 
     report = json.loads(stdout.read_bytes())
     assert report['settings_reloads'] == 1
-    assert report['settings'] == dict(output=[640, 480], fps=120, texture_percent=0, hd_enabled=False)
-    assert report['content'] == [0, 0, 640, 480] and report['render_size'] == [160, 120]
+    expected_output = [2560, 1440] if supports_limit else [640, 480]
+    assert report['settings'] == dict(output=expected_output, fps=120, texture_percent=0, hd_enabled=False)
+    if supports_limit:
+        assert report['window_client_size'] == [1280, 720]
+        assert report['content'] == [320, 0, 1920, 1440] and report['render_size'] == [480, 360]
+    else:
+        assert report['content'] == [0, 0, 640, 480] and report['render_size'] == [160, 120]
+        assert 'window_client_size' not in report
     assert report['texture_bindings'] == report['sampler_bindings'] == 0
     return dict(preview=report, duplicate_launch_prevented=True, button_reenabled_on_close=True,
                 preview_image_sha256=sha(image),

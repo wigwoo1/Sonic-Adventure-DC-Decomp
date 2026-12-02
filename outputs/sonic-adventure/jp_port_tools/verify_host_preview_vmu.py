@@ -45,7 +45,7 @@ def run_worker(build, settings_dll, input_dll, output, *, repeat_visits=False, r
 
 
 def verify(build, settings_dll, input_dll, dll, window, seeder, output, *,
-           return_after_preview=False, repeat_visits=False, remap_vmu=False):
+           return_after_preview=False, repeat_visits=False, remap_vmu=False, restart_preview=False):
     output.mkdir()
     fixture = output / 'authored-seed'
     fixture.mkdir()
@@ -162,6 +162,46 @@ def verify(build, settings_dll, input_dll, dll, window, seeder, output, *,
                  playable=False, overall_completion_percent=10)
     if remap_vmu:
         proof.update(remapped_vmu_button='dpad_up', input_map_sha256=sha(output / 'input-map.json'))
+    if restart_preview:
+        before = {path: sha(path) for folder in (returned, occupied, next_return) for path in folder.iterdir()}
+        card_before = sha(card)
+        restart = [arg for arg in command if arg != '--repeat-visits']
+        with subprocess.Popen(restart, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
+            messages = Queue()
+            reader = Thread(target=lambda: messages.put(process.stderr.readline()), daemon=True)
+            reader.start()
+            handle = None
+            try:
+                notice = messages.get(timeout=15)
+                pid = re.search(r'VMU widget launched \(PID (\d+)\)', notice)
+                assert pid, notice
+                handle = bounded(lambda: find(int(pid[1])))
+                # Let the worker's second Start edge pass while this widget owns the card.
+                time.sleep(0.35)
+                assert post(handle, WM_CLOSE, 0, 0)
+                stdout, stderr = process.communicate(timeout=15)
+                assert process.returncode == 0, stderr
+            finally:
+                if process.poll() is None:
+                    if handle:
+                        post(handle, WM_CLOSE, 0, 0)
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+                reader.join(timeout=5)
+        restarted = json.loads(stdout)
+        third, = restarted['vmu']['visits']
+        last_return = output / 'returned-004'
+        assert third['output'] == last_return.name
+        assert third['report'] == json.loads((last_return / 'return.json').read_bytes())
+        for row, expected in zip(third['report']['files'], (saved, companion), strict=True):
+            assert (last_return / row['file']).read_bytes() == expected
+        assert all(sha(path) == expected for path, expected in before.items())
+        assert sha(card) == card_before
+        proof['restarted_preview'] = restarted
+        proof['prior_return_files_preserved'] = len(before)
     evidence = json.dumps(proof, indent=2) + '\n'
     (output / 'verification.json').write_text(evidence, encoding='utf-8')
     print(evidence, end='')
@@ -179,6 +219,7 @@ if __name__ == '__main__':
     scenario.add_argument('--return-after-preview', action='store_true',
                           help='return the VMU after the preview window has closed')
     scenario.add_argument('--repeat-visits', action='store_true', help='transfer the same card twice in one preview')
+    parser.add_argument('--restart-preview', action='store_true', help='verify another return after restarting')
     args = parser.parse_args()
     common = args.build.resolve(), args.settings_dll.resolve(), args.input_dll.resolve()
     if args.worker:
@@ -186,6 +227,8 @@ if __name__ == '__main__':
     else:
         if not all((args.dll, args.window, args.seeder)):
             parser.error('--dll, --window and --seeder are required')
+        if args.restart_preview and not args.repeat_visits:
+            parser.error('--restart-preview requires --repeat-visits')
         verify(*common, args.dll.resolve(), args.window.resolve(), args.seeder.resolve(), args.output.resolve(),
                return_after_preview=args.return_after_preview, repeat_visits=args.repeat_visits,
-               remap_vmu=args.remap_vmu)
+               remap_vmu=args.remap_vmu, restart_preview=args.restart_preview)

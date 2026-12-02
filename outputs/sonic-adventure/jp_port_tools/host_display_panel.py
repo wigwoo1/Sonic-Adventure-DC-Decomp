@@ -8,6 +8,7 @@ import sys
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from host_preview_build import read_manifest
 from host_subtitles import (
     read_language_preference, read_subtitle_library, resolve_language, save_language_preference,
 )
@@ -54,7 +55,7 @@ class DisplayPanel:
     TEXTURES = ('Off', '25%', '50%', '75%', '100%')
     LANGUAGE_LABELS = {'en': 'English (en)', 'ja': 'Japanese (ja)'}
 
-    def __init__(self, window, store, preview=None, subtitle_library=None):
+    def __init__(self, window, store, preview=None, subtitle_library=None, *, preview_client_limit=False):
         self.store = store
         self.window = window
         self.preview = preview
@@ -70,6 +71,7 @@ class DisplayPanel:
         self.status = tk.StringVar(window)
         self.controls = {}
         self.languages = {}
+        self.fit_preview = tk.BooleanVar(window)
 
         style = ttk.Style(window)
         style.configure('PanelTitle.TLabel', font=('Segoe UI', 19, 'bold'))
@@ -107,6 +109,11 @@ class DisplayPanel:
             self.values['language'] = tk.StringVar(window, value=self.LANGUAGE_LABELS.get(selected, selected))
             self.add_option(main, action_row, 'Preview language', 'language', tuple(self.languages))
             self.controls['language'].bind('<<ComboboxSelected>>', self.save_preview_language)
+            action_row += 1
+        if preview is not None and preview_client_limit:
+            self.fit_preview_control = ttk.Checkbutton(
+                main, text='Fit preview window within 1280 × 720', variable=self.fit_preview)
+            self.fit_preview_control.grid(row=action_row, column=0, columnspan=2, sticky='w', pady=(0, 10))
             action_row += 1
         actions = ttk.Frame(main)
         actions.grid(row=action_row, column=0, columnspan=2, sticky='ew')
@@ -199,6 +206,8 @@ class DisplayPanel:
             return
         try:
             command = list(self.preview)
+            if self.fit_preview.get():
+                command.extend(['--window-max-size', '1280', '720'])
             if self.languages:
                 command += ['--subtitle-language', self.languages[self.values['language'].get()]]
             self.preview_process = subprocess.Popen(command)
@@ -259,7 +268,10 @@ def main():
                if args.preview_build is not None else None)
     window = tk.Tk()
     try:
-        DisplayPanel(window, SettingsStore(args.dll.resolve(), args.settings.resolve()), command, args.subtitle_library)
+        can_limit_client = args.preview_build is not None and 'window_client_limit_base_sha256' in read_manifest(
+            args.preview_build / 'build_verification.json')
+        DisplayPanel(window, SettingsStore(args.dll.resolve(), args.settings.resolve()), command,
+                     args.subtitle_library, preview_client_limit=can_limit_client)
     except (OSError, ValueError) as error:
         window.withdraw()
         messagebox.showerror('Display settings', str(error), parent=window)

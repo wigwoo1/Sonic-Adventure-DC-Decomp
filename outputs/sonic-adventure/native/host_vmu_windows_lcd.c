@@ -104,6 +104,7 @@ struct view {
     int audio_muted;
     int boot_mode;
     int boot_write;
+    int save_on_close;
     int boot_saved;
     int compact;
     int restore_maximized;
@@ -399,8 +400,11 @@ static void render(HDC dc, const RECT *client, const struct view *view)
         DrawTextW(dc, L"F7: Full window", -1, &caption, DT_CENTER | DT_SINGLELINE);
         OffsetRect(&caption, 0, 18);
         if (view->card && (!view->boot_mode || view->boot_write)) {
-            const wchar_t *save = view->save_status ? L"Save failed · F8: Retry" :
-                                  L"F5: Save    F8: Save and close";
+            const wchar_t *save = L"F5: Save    F8: Save and close";
+            if (view->save_status)
+                save = L"Save failed · F8: Retry";
+            else if (view->save_on_close)
+                save = L"F5: Save    Close: Save and return";
             DrawTextW(dc, save, -1, &caption, DT_CENTER | DT_SINGLELINE);
         }
         SelectObject(dc, prior_font);
@@ -417,6 +421,8 @@ static void render(HDC dc, const RECT *client, const struct view *view)
                 text = L"Save blocked · Changes outside the program file";
             else if (view->save_status)
                 text = L"Save failed · F5 or F8: Retry";
+            else if (view->save_on_close)
+                text = L"F5: Save    Close: Save and return";
             else
                 text = view->boot_saved ? L"Card saved    F8: Save and close" :
                                          L"F5: Save    F8: Save and close";
@@ -491,6 +497,20 @@ static void toggle_widget(HWND window, struct view *view)
     InvalidateRect(window, NULL, FALSE);
 }
 
+static void checkpoint_window(HWND window, struct view *view, int close_after_save)
+{
+    if (view->boot_mode && view->qpc_frequency && !advance_qpc(view)) {
+        view->failed = 1;
+        DestroyWindow(window);
+        return;
+    }
+    view->save_status = view->boot_mode ? checkpoint_boot_program(view) : save_card(view);
+    if (close_after_save && !view->save_status)
+        DestroyWindow(window);
+    else
+        InvalidateRect(window, NULL, FALSE);
+}
+
 static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM lp)
 {
     struct view *view = (void *)GetWindowLongPtrW(window, GWLP_USERDATA);
@@ -522,16 +542,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
         }
         if ((wp == VK_F5 || wp == VK_F8) && view->card && (!view->boot_mode || view->boot_write) &&
             message == WM_KEYDOWN && !(lp & (1L << 30))) {
-            if (view->boot_mode && view->qpc_frequency && !advance_qpc(view)) {
-                view->failed = 1;
-                DestroyWindow(window);
-                return 0;
-            }
-            view->save_status = view->boot_mode ? checkpoint_boot_program(view) : save_card(view);
-            if (wp == VK_F8 && !view->save_status)
-                DestroyWindow(window);
-            else
-                InvalidateRect(window, NULL, FALSE);
+            checkpoint_window(window, view, wp == VK_F8);
             return 0;
         }
         for (unsigned i = 0; i < sizeof keys / sizeof *keys; ++i) {
@@ -577,6 +588,12 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
         EndPaint(window, &paint);
         return 0;
     }
+    case WM_CLOSE:
+        if (view && view->save_on_close) {
+            checkpoint_window(window, view, 1);
+            return 0;
+        }
+        break;
     case WM_DESTROY:
         PostQuitMessage(0);
         return 0;
@@ -873,12 +890,15 @@ int wmain(int argc, wchar_t **argv)
     const int positional = card_cmd || boot_cmd || writable_cmd ? 3 : standalone ? 1 : argc;
     int sound = 0;
     int widget = 0;
+    int save_on_close = 0;
     while (argc > positional) {
         const wchar_t *option = argv[argc - 1];
         if (!sound && wcscmp(option, L"--sound") == 0)
             sound = 1;
         else if (!widget && wcscmp(option, L"--widget") == 0)
             widget = 1;
+        else if (writable_cmd && !save_on_close && wcscmp(option, L"--save-on-close") == 0)
+            save_on_close = 1;
         else
             break;
         --argc;
@@ -908,7 +928,8 @@ int wmain(int argc, wchar_t **argv)
             return status;
     }
     struct view view = {.audio_enabled = sound || audio_test, .boot_mode = boot_mode,
-                        .boot_write = boot_write || boot_save_test || boot_return_test || boot_discard_test};
+                        .boot_write = boot_write || boot_save_test || boot_return_test || boot_discard_test,
+                        .save_on_close = save_on_close};
     if (seed) {
         status = seed_card();
         goto done;

@@ -166,10 +166,12 @@ class PreviewControls:
 
 
 @contextmanager
-def open_display(renderer, frames, store, catalog, *, present_mode='waitable'):
+def open_display(renderer, frames, store, catalog, *, present_mode='waitable', window_max_size=None):
     """Own the native device, window and display session on the caller's thread."""
     settings = store.load()
     video = C.CDLL(str(renderer))
+    if window_max_size is not None and not hasattr(video, 'jp_window_set_client_limit'):
+        raise ValueError('Choose a renderer built with Windows client limit support.')
     open_device = bind(video, 'jp_gpu_open', I, P, P)
     close_device = bind(video, 'jp_gpu_close', None, P)
     modes = {'waitable': ('jp_window_open_waitable', WaitableDisplayRuntime),
@@ -189,6 +191,11 @@ def open_display(renderer, frames, store, catalog, *, present_mode='waitable'):
         if code:
             raise RuntimeError(f'Could not open the preview window ({code}, {failure.hresult:#x})')
         cleanup.callback(close_window, window)
+        if window_max_size is not None:
+            set_limit = bind(video, 'jp_window_set_client_limit', I, P, U, U, P)
+            code = set_limit(window, *window_max_size, C.byref(failure))
+            if code:
+                raise RuntimeError(f'Could not size the preview window ({code}, {failure.hresult:#x})')
         display = cleanup.enter_context(runtime(
             window, renderer, frames, store, 60, catalog, target_budget=80 << 20,
             cache_budget=32 << 20, catalog_budget=16 << 20, texture_pool_budget=32 << 20))
@@ -200,11 +207,14 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
                 audio_dll=None, mute_audio=False, vmu_config=None, subtitle_track=None, subtitle_font=None,
                 voice_ffmpeg=None, present_mode='waitable', interpolate_motion=False,
                 subtitle_library=None, subtitle_language=None, watch_language=False, input_map=None,
-                catalog_action_build=None):
+                catalog_action_build=None, window_max_size=None):
     if catalog_action_build is not None:
         motion = True
     if present_mode not in ('waitable', 'buffered'):
         raise ValueError('Choose waitable or buffered presentation.')
+    if window_max_size is not None and (len(window_max_size) != 2 or
+            any(type(dimension) is not int or not 1 <= dimension <= 8192 for dimension in window_max_size)):
+        raise ValueError('The window size limit needs two dimensions between 1 and 8192.')
     if input_dll is not None and not motion:
         raise ValueError('Windows input requires the moving triangle preview.')
     if input_map is not None and input_dll is None:
@@ -252,6 +262,8 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
     config = Config.make()
     config.budget = 384 << 20
     simulation_steps = presents = hd_uploads = uploaded_texels = presentation_intervals = 0
+    presentation_batches = 0
+    client_dimensions = None
     last = None
     capture_step = None
     capture_pose_step = None
@@ -279,7 +291,8 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
             voices.advance(simulation_steps)
 
     with (checkerboard_frame(frames) as (source, frame),
-          open_display(renderer, source.dll, store, catalog, present_mode=present_mode) as session,
+          open_display(renderer, source.dll, store, catalog, present_mode=present_mode,
+                       window_max_size=window_max_size) as session,
           ExitStack() as cleanup):
         display, video = session
         hwnd = preview_window_handle() if watch or input_dll is not None else None
@@ -351,6 +364,7 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
             if mixer is not None:
                 mixer.render()
         elapsed_counter = 0
+        window_closed = False
         while ((limit is None or presents < limit) and
                (seconds is None or elapsed_counter < seconds * frequency)):
             if watcher is not None:
@@ -371,13 +385,15 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
                         print(f'Preview language changed to {track.language}.', file=sys.stderr, flush=True)
             outcome = display.step(advance, acquire, config)
             if outcome is None:
+                window_closed = True
                 break
             batch, presentation = outcome
             presentation_intervals += batch.presentation_intervals
+            presentation_batches += bool(batch.presentation_intervals)
             elapsed_counter = display.clock.last_counter - origin
             if vmu is not None and vmu.active:
                 vmu_simulation_steps += batch.simulation_steps
-                vmu.pump()
+                vmu.pump_from_preview()
             if presentation is not None:
                 if watcher is not None and presents == 0:
                     print('Preview is watching for display settings saves.', file=sys.stderr, flush=True)
@@ -424,10 +440,22 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
         if voices is not None and watch_language:
             audio_summary['discarded_frames'] = audio.info().discarded
         identity_stats = display.texture_reader.identity_stats() if display.texture_reader is not None else None
+        pacing = dict(due_batches=presentation_batches,
+                      coalesced_intervals=presentation_intervals - presentation_batches,
+                      swapchain_busy=display.busy_attempts, window_occluded=display.occluded_attempts,
+                      queue_not_ready=getattr(display, 'queue_not_ready', 0))
+        if window_max_size is not None and not window_closed:
+            client_size = bind(video, 'jp_window_client_size', I, P, C.POINTER(U), C.POINTER(U))
+            width, height = U(), U()
+            if client_size(display.window, C.byref(width), C.byref(height)):
+                raise RuntimeError('Could not read the preview window size.')
+            client_dimensions = [width.value, height.value]
 
     report = dict(presents=presents, simulation_steps=simulation_steps, settings=settings_summary,
                   hd_uploads=hd_uploads, uploaded_texels=uploaded_texels, playable=False,
-                  present_mode=present_mode)
+                  present_mode=present_mode, presentation_pacing=pacing)
+    if client_dimensions is not None:
+        report['window_client_size'] = client_dimensions
     if identity_stats is not None and identity_stats['hashes']:
         report['hd_texture_identities'] = identity_stats
     if seconds is not None:
@@ -453,9 +481,11 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
     if vmu is not None:
         if vmu.active:
             print('Waiting for the VMU widget to return the card.', file=sys.stderr, flush=True)
-        returned = vmu.wait()
+        returned = vmu.wait_from_preview()
         report['vmu'] = dict(simulation_steps_during_handoff=vmu_simulation_steps, returned=returned,
                              visits=vmu.returns)
+        if vmu.preview_errors:
+            report['vmu']['errors'] = vmu.preview_errors
     if subtitles is not None:
         cue = subtitles.track.cue_at(capture_step if capture_step is not None else simulation_steps)
         report['subtitles'] = dict(language=subtitles.track.language,
@@ -485,6 +515,8 @@ if __name__ == '__main__':
     parser.add_argument('--watch', action='store_true', help='apply display panel saves while the preview runs')
     parser.add_argument('--motion', action='store_true', help='move the authored triangle at a fixed simulation rate')
     parser.add_argument('--catalog-action-build', type=Path, help='show the authored native catalog hierarchy')
+    parser.add_argument('--window-max-size', nargs=2, type=int, metavar=('WIDTH', 'HEIGHT'),
+                        help='fit the preview window while preserving the output resolution')
     parser.add_argument('--interpolate-motion', action='store_true',
                         help='interpolate displayed motion between completed simulation ticks')
     parser.add_argument('--present-mode', choices=('waitable', 'buffered'), default='waitable',
@@ -530,7 +562,7 @@ if __name__ == '__main__':
                              watch_language=args.watch_language,
                              voice_ffmpeg=args.voice_ffmpeg, present_mode=args.present_mode,
                              interpolate_motion=args.interpolate_motion, input_map=args.input_map,
-                             catalog_action_build=args.catalog_action_build)
+                             catalog_action_build=args.catalog_action_build, window_max_size=args.window_max_size)
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f'{error}\n')
     print(json.dumps(report, indent=2))

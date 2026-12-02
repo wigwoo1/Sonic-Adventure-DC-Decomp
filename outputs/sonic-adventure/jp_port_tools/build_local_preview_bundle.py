@@ -51,6 +51,8 @@ def build_bundle(build, settings, output, input_build=None, audio_build=None):
                       renderer_proof_sha256=sha256(build / 'build_verification.json'),
                       frames_proof_sha256=sha256(frames.parent / 'build_verification.json'),
                       settings_proof_sha256=sha256(settings / 'verification.json'), files=files)
+        if 'window_client_limit_base_sha256' in native:
+            report['window_client_limit_base_sha256'] = native['window_client_limit_base_sha256']
         (stage / 'build_verification.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
         preview_libraries(stage)
         stage.rename(output)

@@ -50,6 +50,10 @@ def verify(build, scene_build, settings_dll, input_dll, audio_dll, output):
         assert report['input'] == dict(polls=polls, source_kind=1, reset_presses=2, position_units=1143)
         assert report['simulation_steps'] == polls == report['elapsed_ns'] * 60 // 1_000_000_000
         assert report['presentation_intervals'] == report['elapsed_ns'] * target // 1_000_000_000
+        pacing = report['presentation_pacing']
+        assert pacing['due_batches'] + pacing['coalesced_intervals'] == report['presentation_intervals']
+        assert pacing['queue_not_ready'] == 0
+        assert pacing['due_batches'] == report['presents'] + pacing['swapchain_busy'] + pacing['window_occluded']
         assert report['subtitles']['active_bounds'] == [0, 150]
         assert report['audio']['pcm_hash'] == expected['pcm_hash']
         assert report['audio']['consumed_frames'] == expected['frames']

@@ -154,9 +154,9 @@ def validate_vmu_names(names):
 class VmuRoundTrip:
     """Advance the host/VMU handoff from its SDK owner thread."""
 
-    def __init__(self, dll, window, card_dir, names, output, *, sound=False):
+    def __init__(self, dll, window, card_dir, names, output, *, sound=False, number_exports=False):
         validate_vmu_names(names)
-        if output.exists() or not output.parent.is_dir():
+        if not output.parent.is_dir() or (not number_exports and os.path.lexists(output)):
             raise ValueError('Choose a new output directory with an existing parent.')
         if not dll.is_file() or not window.is_file():
             raise ValueError('Choose an existing filesystem DLL and widget executable.')
@@ -165,11 +165,13 @@ class VmuRoundTrip:
             raise ValueError('The card folder must contain an existing VMU_A1.VMU image.')
         self.dll, self.window, self.card_dir, self.names = dll, window, card_dir, names
         self.output = output
+        self.number_exports = number_exports
         self.flags = WRITE | WIDGET | (AUDIO if sound else 0)
         self.session = None
         self.lock = None
         self.result = None
         self.returns = []
+        self.preview_errors = []
         self.next_suffix = 2
 
     @classmethod
@@ -182,8 +184,12 @@ class VmuRoundTrip:
                 not all(isinstance(name, str) for name in config['read']) or
                 not isinstance(config.get('sound', False), bool)):
             raise ValueError('The VMU configuration needs dll, window, card_directory, read and output values.')
-        dll, window, card, output = ((path.parent / config[name]).resolve() for name in paths)
-        return cls(dll, window, card, config['read'], output, sound=config.get('sound', False))
+        dll, window, card = ((path.parent / config[name]).resolve() for name in paths[:3])
+        output = path.parent / config['output']
+        # Resolve the parent while keeping an occupied final name in this export series.
+        output = output.parent.resolve() / output.name
+        return cls(dll, window, card, config['read'], output, sound=config.get('sound', False),
+                   number_exports=True)
 
     @property
     def active(self):
@@ -191,13 +197,14 @@ class VmuRoundTrip:
 
     def _choose_output(self):
         if not self.returns:
-            if self.output.exists():
+            if not os.path.lexists(self.output):
+                return self.output
+            if not self.number_exports:
                 raise ValueError('The configured VMU return directory already exists.')
-            return self.output
         while True:
             candidate = self.output.with_name(f'{self.output.name}-{self.next_suffix:03d}')
             self.next_suffix += 1
-            if not candidate.exists():
+            if not os.path.lexists(candidate):
                 return candidate
 
     def start(self):
@@ -227,8 +234,12 @@ class VmuRoundTrip:
     def start_from_preview(self):
         try:
             self.start()
-        except VmuCardBusy as error:
-            print(error, file=sys.stderr, flush=True)
+        except (OSError, ValueError, RuntimeError) as error:
+            self._report_preview_error('start', error)
+
+    def _report_preview_error(self, stage, error):
+        self.preview_errors.append(dict(stage=stage, message=str(error)))
+        print(f'VMU {stage} failed. {error}', file=sys.stderr, flush=True)
 
     def _close(self):
         session, self.session = self.session, None
@@ -272,6 +283,12 @@ class VmuRoundTrip:
                 self._unlock()
             raise
 
+    def pump_from_preview(self):
+        try:
+            self.pump()
+        except (OSError, ValueError, RuntimeError) as error:
+            self._report_preview_error('return', error)
+
     def _pump(self):
         state = self.session.state()
         if self.destination is not None:
@@ -298,6 +315,13 @@ class VmuRoundTrip:
             self.pump()
             if self.active:
                 time.sleep(0.002 if self.destination is not None else 0.02)
+        return self.result
+
+    def wait_from_preview(self):
+        try:
+            self.wait()
+        except (OSError, ValueError, RuntimeError) as error:
+            self._report_preview_error('return', error)
         return self.result
 
 

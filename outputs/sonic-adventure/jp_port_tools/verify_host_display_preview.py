@@ -133,6 +133,10 @@ def verify_fixed_step_motion(command, store, settings, output, interpolate=False
         assert elapsed >= 1_000_000_000 and ticks == elapsed * 60 // 1_000_000_000
         assert report['presentation_intervals'] == elapsed * fps // 1_000_000_000
         assert 0 < report['presents'] <= report['presentation_intervals']
+        pacing = report['presentation_pacing']
+        assert pacing['due_batches'] + pacing['coalesced_intervals'] == report['presentation_intervals']
+        assert pacing['due_batches'] == (report['presents'] + pacing['swapchain_busy'] +
+                                         pacing['window_occluded'] + pacing['queue_not_ready'])
         assert 0 < report['motion_frames_captured']
         if interpolate:
             pose_step = report['capture_pose_step']

@@ -23,6 +23,12 @@ the DirectX window to reopen the preview from the panel. With no catalog
 entry, HD uses the original authored texture.
 Texture Off draws the green vertex color and skips texture sampling.
 
+With a renderer that supports the optional Windows client limit, select
+Fit preview window within 1280 × 720 before clicking Open preview. The
+checkbox applies to that preview session. Choose Output resolution
+independently, including 7680 × 4320. The checkbox also appears when you
+launch the panel with a private bundle of the same renderer.
+
 Private local preview bundle
 
 To move the qualified Windows preview libraries together, stage them in a
@@ -64,6 +70,9 @@ Run verify_host_display_panel.py with --dll, --preview-build and --output
 to check the panel's launch and live save workflow. Add --screenshot to
 capture the panel. Results are in
 analysis/host_display_panel_live_preview_verification.json.
+Run the same test with the client-limit build or its private bundle to
+exercise the checkbox and check the actual window size after a live save.
+See analysis/host_display_panel_client_limit_verification.json.
 
 Add --export-jobs DIR to export the authored checkerboard as a local SUPIR
 job. Use the workflow in HOST_SUPIR_TEXTURE_BRIDGE.txt to install a reviewed
@@ -293,6 +302,62 @@ pixel buffer. Settings reloads still recheck the installed replacement.
 Preview reports include the number of identity hashes and cache hits when
 the HD catalog is used. See analysis/host_hd_texture_identity_cache_verification.json.
 
+The animated HD pacing comparison uses the same native libraries, buffered
+presentation, and authored scene for both Python versions. It enlarges the
+reviewed 16 × 16 SUPIR replacement to 1024 × 1024 with nearest-neighbor
+resampling for the benchmark. Each configuration has four two-second
+samples in baseline, current, current, baseline order. Each sample advanced
+120 simulation ticks and uploaded the same 1,398,101 mip texels once.
+
+Output     Render scale  Target    Accepted presents per second
+                                   Baseline          Current
+1920x1080  100%           60       60.0, 32.0        42.0, 31.5
+1920x1080  100%          120      107.5, 119.5       89.5, 119.5
+1920x1080  100%          240      238.5, 149.5      239.0, 213.5
+7680x4320   25%          240      107.5, 136.0      112.0, 144.5
+7680x4320  100%          240      145.5, 191.5      198.9, 195.5
+
+The measurement covers accepted swapchain submissions for the authored
+preview. Repeat-to-repeat variation leaves the effect of the cache on
+presentation rates inconclusive.
+
+To rerun, supply the local renderer, scene and settings builds, preserved
+pre-cache Python files, exported checkerboard job and reviewed HD catalog.
+The paths and input hashes are recorded in the script and evidence. From the
+workspace root with Pillow available, run
+python -B outputs/sonic-adventure/jp_port_tools/measure_hd_preview_pacing.py NEW_OUTPUT_DIRECTORY
+See
+analysis/host_hd_preview_pacing_verification.json for all raw samples.
+
+Preview JSON reports include presentation_pacing. Each due batch can
+submit one frame. If the clock has passed several presentation intervals,
+the extra intervals count as coalesced_intervals. A due batch ends in an
+accepted Present, a busy swap chain, an occluded window or a waitable
+queue that has no room for a fresh frame.
+
+In two full-resolution 8K HD samples at the 240 FPS target, buffered
+mode accepted 135 and 155 presents out of 480 scheduled intervals each.
+The swap chain returned busy 325 and 320 times. Waitable mode accepted
+67 presents in each sample, with its readiness check skipping 409 and
+408 batches. All four samples advanced 120 simulation ticks in two
+seconds. In these samples, swap-chain backpressure accounted for most
+missed intervals. See analysis/host_preview_presentation_pacing_verification.json.
+
+To fit a high-resolution preview on the desktop, build the optional Windows
+client limit over the verified waitable renderer.
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_window_client_limit.py --workspace . --baseline work/sonic-adventure/jp-native-window-waitable-v1 --output work/sonic-adventure/jp-native-window-client-limit-local
+
+Use the new build directory with the usual preview command and add
+--window-max-size 1280 720. The limit applies to the client area at startup
+and when --watch applies a new output resolution. The client dimensions
+follow the selected output aspect ratio and are recorded as
+window_client_size. DXGI and --capture continue using the selected output
+dimensions. The test captured 7680 × 4320 with a 1280 × 720 client, then
+tested a live change to 1920 × 1440 output with a 960 × 720 client. The
+feature is for fitting the preview on a desktop. See
+analysis/host_preview_window_client_limit_verification.json.
+
 VMU widget from the preview
 
 Use the input-enabled preview and add --vmu-config with a local JSON file.
@@ -313,11 +378,21 @@ Press Enter or controller Start in the preview to open the VMU widget.
 The preview keeps advancing its simulation during the handoff. In the
 widget, press F8 to save and return. The preview writes the selected files
 and their checksums after the card returns. Press Enter or Start again for
-another visit using the same card. The first return uses the configured
-output directory. Subsequent returns use numbered siblings such as
-fresh-return-folder-002, skipping any names already in use. If you close
+another visit using the same card. The preview uses the configured return
+folder if available and otherwise uses a numbered sibling such as
+fresh-return-folder-002. It skips occupied names across preview restarts,
+so you can reuse the same configuration. If you close
 the preview while the widget is active, its command waits for the card to
 return.
+
+The preview continues running if the card is busy or a return fails.
+The console describes the failure and the final preview report records it
+under vmu.errors. After a busy card becomes available, press Enter or
+Start again. If another process created the return folder while the
+widget was open, retry to export to a free name. The occupied folder and
+the VMU card's last successful save are preserved. See
+analysis/host_preview_vmu_export_series_verification.json for the restart
+and retry checks.
 
 Verification
 

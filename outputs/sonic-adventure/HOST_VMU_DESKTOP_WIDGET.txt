@@ -9,6 +9,11 @@ F8 saves and closes the window so the host can take the card back.
 If F8 cannot save, the VMU stays open and retains the card so you can
 retry. Ordinary close discards changes since the last checkpoint.
 
+For a writable card you launch directly, add --save-on-close to make
+the window's Close button save and return the card. The widget stays
+open if saving fails. You can retry with Close or F8 after resolving
+the reported error. Use this option with --boot-card-write.
+
 The widget confirms that Windows actually pinned the window. On a desktop
 where the initial placement succeeds without setting topmost, it clears
 and reapplies the z-order once. If that still fails, it restores the full
@@ -49,3 +54,7 @@ verifies the entire saved card after the second F8 closes the widget.
 
 The pinned-window and SDK readback regressions are recorded in
 analysis/host_vmu_widget_topmost_readback_verification.json.
+Add --verify-save-on-close to the guest save verifier to exercise the
+Close button with a real reader blocking the card file, then retry the
+close and compare the entire saved card. See
+analysis/host_vmu_widget_save_on_close_verification.json.
