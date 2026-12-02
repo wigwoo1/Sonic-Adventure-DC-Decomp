@@ -1,0 +1,35 @@
+Windows frame timing breakdown
+
+The profiler wraps the authored renderer with a small ring of Direct3D 11
+timestamp queries. It reads completed results without flushing during paced
+frames. CPU measurements capture scheduler wait and message dispatch, catalog
+lookup, the whole render call, and the call to DXGI Present. Catalog lookup
+time is already included in the render-call total. GPU timestamp spans may
+include gaps between commands. A successful Present records submission to DXGI.
+
+Clang 22.1.3 built the profiler with warnings treated as errors. The test
+collected 920 valid GPU timestamp samples across four roughly one-second
+synthetic runs. Each ran 60 simulation steps at a 240 FPS target. Windows
+accepted 200, 240, 240 and 240 Presents, respectively. No timestamp samples
+were disjoint or dropped because the query ring was full. All four runs
+produced identical backbuffer pixels.
+
+With the GPU texture cache enabled, median CPU render calls took 1.14 to
+1.23 ms. The included catalog lookup took 0.72 to 0.77 ms at the median.
+That recurring CPU work is a measured candidate for the next optimization.
+One uncached run also recorded a Present call of roughly 105 ms. Four short
+synthetic runs cannot establish whether a cache setting caused that stall or
+predict sustained performance on game scenes.
+
+Run from the workspace with the qualified texture-cache renderer, the saved
+display settings build, and fresh output directories.
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_frame_profiler.py --workspace . --baseline work/sonic-adventure/jp-native-texture-cache-v1 --output work/sonic-adventure/jp-native-frame-profiler-local
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_frame_profile.py --workspace . --build work/sonic-adventure/jp-native-frame-profiler-local --settings-build work/sonic-adventure/jp-host-display-runtime-proof-v1 --output work/sonic-adventure/jp-host-frame-profile-local
+
+The preserved report is analysis/host_frame_profile_verification.json.
+Overall project completion remains approximately 10%.
+
+Direct3D query documentation
+https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_query
+https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-getdata
