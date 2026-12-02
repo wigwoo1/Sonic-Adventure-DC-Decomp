@@ -1,0 +1,27 @@
+HD texture reuse across changing frames
+
+The Windows display coordinator can keep validated HD texture bytes in memory
+by content identity. A new frame can use an existing HD texture without reading
+it back from disk. The retained-frame binding cache and GPU texture cache still
+handle their own lifetimes. The new pool has a pixel-byte budget and entry cap.
+Reloading settings clears the pool so it picks up updated local files.
+
+Two roughly one-second samples built a fresh retained frame for each Present.
+The original synthetic triangle moved through 23 positions at a 60 Hz simulation
+rate and reused the same HD texture. Both samples completed 240 DXGI Presents,
+ran 60 simulation steps, and retired every generated frame. With the pool, disk
+reads fell from 240 to one and the median render call from 0.882 ms to 0.344 ms.
+The two moving-frame captures were byte-identical. The pool held 1,024 bytes
+of pixel data for the single 16×16 replacement. Genuine gameplay performance
+remains unverified.
+
+The test also swapped the catalog file, checked that an explicit reload saw
+the changed pixels, and restored the original test input. It includes the
+five-mode GPU texture quality regression. Run in PowerShell with a fresh
+output directory and the qualified renderer and settings build.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_texture_pool.py --workspace . --build work/sonic-adventure/jp-native-frame-profiler-v1 --settings-build work/sonic-adventure/jp-host-display-runtime-proof-v1 --output work/sonic-adventure/jp-host-texture-pool-local
+
+The verifier saves moving-scene-pooled.png and moving-scene-reference.png.
+The preserved evidence is analysis/host_texture_pool_verification.json.
+Overall project completion remains approximately 10%.
