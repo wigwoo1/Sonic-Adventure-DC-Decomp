@@ -1,0 +1,32 @@
+Windows display settings persistence
+
+The authored settings store keeps output size, render percentage, FPS, aspect,
+texture percentage, and the HD texture toggle in a versioned Windows file. New
+settings start at 960×720, 100% render scale, 60 FPS, 4:3, and original textures
+at 100%. A texture percentage of zero selects the renderer's vertex-color path.
+
+Writes validate the values, flush a sibling temporary file, and replace the
+settings file. Failed writes preserve the previous file. Loads validate file
+size, version and values before replacing the caller's settings. The diagnostic
+checks missing settings, independent process reloads, malformed data, invalid
+values and a destination locked against replacement.
+
+Two saved profiles drove the actual Windows scheduler and DirectX renderer.
+The 120 FPS sample made 30 Presents with 15 simulation steps and an 80×45
+internal render centered in a 16:9 region, with Texture Off. The 240 FPS sample
+made 60 Presents with 15 simulation steps and a 180×135 internal render centered
+in a 4:3 region. The four earlier aspect cases passed again. Texture percentages
+and the HD toggle persist. Their asset quality pipeline and the settings menu
+remain unverified.
+
+The Clang 22.1.3 build treats warnings as errors. From the workspace root, set
+$clang to clang.exe and choose a fresh output directory.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_display_settings.py --workspace . --build work/sonic-adventure/jp-native-scaled-window-v1 --compiler $clang --output work/sonic-adventure/jp-native-display-settings-local
+
+The diagnostic uses an original test triangle and stores a backbuffer preview.
+The preserved evidence is analysis/host_display_settings_verification.json.
+Whole-project completion remains approximately 10%.
+
+Windows file replacement API
+https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw
