@@ -1,0 +1,18 @@
+# Include alongside host_vmu_core_windows.cmake.txt on native Windows.
+function(add_host_vmu_windows_lifecycle_tests)
+    add_executable(host_vmu_windows_lifecycle "${HOST_VMU_WINDOWS_LIFECYCLE_SOURCE}")
+    add_executable(host_vmu_windows_lifecycle_wrapped
+                   "${HOST_VMU_WINDOWS_LIFECYCLE_SOURCE}" "${HOST_VMU_NAME_WRAPPER}")
+    add_executable(host_vmu_windows_name_contract
+                   "${HOST_VMU_NAME_TEST}" "${HOST_VMU_NAME_WRAPPER}")
+    foreach(target host_vmu_windows_lifecycle host_vmu_windows_lifecycle_wrapped
+                   host_vmu_windows_name_contract)
+        set_target_properties(${target} PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON)
+        target_link_libraries(${target} PRIVATE libLibElysianVMU)
+        target_compile_options(${target} PRIVATE -include "${HOST_VMU_WINDOWS_COMPAT_HEADER}")
+    endforeach()
+    target_link_options(host_vmu_windows_lifecycle_wrapped PRIVATE -Wl,--wrap=GblObject_setName)
+    target_link_options(host_vmu_windows_name_contract PRIVATE -Wl,--wrap=GblObject_setName)
+endfunction()
+
+cmake_language(DEFER CALL add_host_vmu_windows_lifecycle_tests)

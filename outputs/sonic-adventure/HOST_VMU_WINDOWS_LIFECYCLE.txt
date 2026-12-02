@@ -1,0 +1,48 @@
+Native Windows VMU lifecycle diagnostic
+
+The native Windows test combines two changes previously measured on Linux.
+The host holds five libevmu class references across VMU sessions. A linker
+wrapper skips an external name-setter call when the object already has
+the same name. The pinned upstream sources remain unchanged.
+
+Three configurations ran twice. Each process created and released 32
+warmup devices and 256 measured devices. Every device executed an authored
+VMU NOP from flash, advanced its program counter and released its last
+device reference. The test sampled the UCRT heap with HeapSummary and
+recorded libgimbal's active reference count.
+
+Configuration           Allocated heap growth    Reference growth
+Original                      195,840 bytes                  256
+Class references held         18,176 bytes                  256
+Classes held plus wrapper          0 bytes                    0
+
+The deltas matched in both repetitions. Absolute starting heap sizes
+varied between processes. The wrapped Windows name contract also passed,
+along with all 116 tests in the separate upstream test executable. These
+measurements cover repeated synthetic sessions and the sampled CRT heap.
+They do not establish that all process-exit allocations are cleaned up.
+Windows shared-card handoff and a playable VMU widget remain unfinished.
+Overall project completion remains approximately 10%.
+
+To reproduce, use the pinned Windows toolchain and configure arguments
+from HOST_VMU_WINDOWS_CORE.txt. Extend the existing top-level include
+list with jp_port_tools/host_vmu_windows_lifecycle.cmake.txt, separated by
+a semicolon in the same quoted CMake argument. Add these CMake variables,
+using the absolute project path for each value.
+
+HOST_VMU_WINDOWS_LIFECYCLE_SOURCE = native/host_vmu_windows_lifecycle.c
+HOST_VMU_NAME_WRAPPER = native/host_vmu_name_link_wrap.c
+HOST_VMU_NAME_TEST = native/host_vmu_name_contract_test.c
+
+Build the host_vmu_windows_lifecycle, host_vmu_windows_lifecycle_wrapped,
+host_vmu_windows_name_contract and ElysianVmuTests targets. Run the ordinary
+lifecycle executable once with no arguments and once with --hold-classes.
+Run the wrapped lifecycle executable with --hold-classes. Repeat all
+three in new processes, then run the name contract and upstream tests.
+The HeapSummary diagnostic needs a Windows build that exposes that API.
+
+Results and hashes are in analysis/host_vmu_windows_lifecycle_verification.json.
+The test executables, dependency checkout and toolchain stay local.
+
+Windows HeapSummary API reference
+https://learn.microsoft.com/en-us/windows/win32/api/heapapi/nf-heapapi-heapsummary
