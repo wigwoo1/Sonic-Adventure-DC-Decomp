@@ -1,0 +1,32 @@
+Retained-frame HD catalog lookup cache
+
+The Windows display coordinator can reuse HD catalog bindings while a frame
+remains retained. The cache keys on the frame ID, applicable palette, stride,
+catalog, and frame budget. This lets the coordinator skip packet decoding,
+texture fingerprinting and disk reads when the same retained frame returns.
+It limits the number of frames and retained replacement pixel bytes.
+
+The application can forget a frame at retirement. Reloading settings discards
+the saved bindings so the next frame sees updated files in the local catalog.
+Cache misses still use the same content-addressed lookup and validation.
+
+The synthetic comparison alternated two retained frames at a 240 FPS target
+with the GPU texture cache enabled in both samples. Each one-second sample
+completed 240 Presents and advanced 60 simulation steps. Without retained
+catalog reuse it rebuilt the bindings 240 times. With reuse it built them
+twice and recorded 238 hits. Median lookup time fell from 0.855 ms to 0.012 ms,
+and median render-call time fell from 1.381 ms to 0.611 ms. Both backbuffers
+were identical. The catalog cache held 2,048 bytes of replacement pixels.
+
+Tests also covered updating a local texture, detecting it after an explicit
+reload, forgetting retired frames, and evicting a frame under tight limits.
+These samples show lower CPU costs on repeatedly presented retained frames.
+Performance with constantly changing frames and gameplay remains unverified.
+
+Use the qualified renderer and settings build from this workspace.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_catalog_runtime.py --workspace . --build work/sonic-adventure/jp-native-frame-profiler-v1 --settings-build work/sonic-adventure/jp-host-display-runtime-proof-v1 --output work/sonic-adventure/jp-host-catalog-runtime-local
+
+The screenshot is in the render-regression output. The preserved evidence is
+analysis/host_catalog_runtime_verification.json. Whole-project completion
+remains approximately 10%.
