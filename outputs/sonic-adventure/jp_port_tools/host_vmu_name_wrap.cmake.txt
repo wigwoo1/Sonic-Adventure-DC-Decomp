@@ -1,0 +1,16 @@
+# Linux GNU-linker experiment. Use as CMAKE_PROJECT_TOP_LEVEL_INCLUDES.
+function(add_host_vmu_name_wrap_targets)
+    add_executable(host_vmu_name_contract
+                   "${HOST_VMU_NAME_TEST}" "${HOST_VMU_NAME_WRAPPER}")
+    foreach(target host_vmu_name_lifecycle host_vmu_name_lsan)
+        add_executable(${target} "${HOST_VMU_RELEASE_PROBE_SOURCE}" "${HOST_VMU_NAME_WRAPPER}")
+    endforeach()
+    foreach(target host_vmu_name_contract host_vmu_name_lifecycle host_vmu_name_lsan)
+        set_target_properties(${target} PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON)
+        target_link_libraries(${target} PRIVATE libLibElysianVMU)
+        target_link_options(${target} PRIVATE -Wl,--wrap=GblObject_setName)
+    endforeach()
+    target_link_options(host_vmu_name_lsan PRIVATE -fsanitize=leak)
+endfunction()
+
+cmake_language(DEFER CALL add_host_vmu_name_wrap_targets)

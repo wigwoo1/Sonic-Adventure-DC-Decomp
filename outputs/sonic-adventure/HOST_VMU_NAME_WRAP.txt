@@ -1,0 +1,34 @@
+Linux VMU device naming and repeated shutdown
+
+The previous lifecycle test traced a retained allocation to repeating the
+LCD object's name during creation. The Linux diagnostic build now intercepts
+external name-setter calls at link time. Assigning the same text returns
+before creating a new string. Initial naming, a different name and the
+null-name case still use the original setter. The pinned upstream checkout
+remains unchanged.
+
+The name contract check passed for initial naming, duplicate naming,
+renaming and observed parity with the original setter on null input.
+With the five class references held across sessions, all 288 synthetic
+VMU sessions executed successfully. After 32 warmup sessions, glibc
+reported exactly 63,392 live heap bytes at all five sample points through
+256 more sessions. The prior held-class run grew another 16,512 bytes.
+
+LeakSanitizer no longer showed stacks from LCD naming or repeated signal
+registration in this configuration. It still reported 7,120 bytes in 44
+type-information allocations at process exit. The separate, unchanged
+upstream test target passed all 116 tests. A native Windows build, the VMU
+minigame and widget integration remain unfinished. Overall project
+completion remains approximately 10%.
+
+Run on Linux with the pinned checkout and tools from HOST_VMU_CORE_PROBE.txt.
+The wrapper uses GNU linker support and is separate from the core source.
+
+cmake -S work/sonic-adventure/libevmu-local -B work/sonic-adventure/libevmu-name-local -DCMAKE_BUILD_TYPE=Release -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES="$PWD/outputs/sonic-adventure/jp_port_tools/host_vmu_name_wrap.cmake.txt" -DHOST_VMU_NAME_TEST="$PWD/outputs/sonic-adventure/native/host_vmu_name_contract_test.c" -DHOST_VMU_NAME_WRAPPER="$PWD/outputs/sonic-adventure/native/host_vmu_name_link_wrap.c" -DHOST_VMU_RELEASE_PROBE_SOURCE="$PWD/outputs/sonic-adventure/native/host_vmu_core_release_probe.c"
+cmake --build work/sonic-adventure/libevmu-name-local --target host_vmu_name_contract host_vmu_name_lifecycle host_vmu_name_lsan
+work/sonic-adventure/libevmu-name-local/host_vmu_name_contract
+work/sonic-adventure/libevmu-name-local/host_vmu_name_lifecycle --hold-classes
+LSAN_OPTIONS=exitcode=23:fast_unwind_on_malloc=0 work/sonic-adventure/libevmu-name-local/host_vmu_name_lsan --hold-classes
+
+Test data and hashes are in analysis/host_vmu_name_wrap_verification.json.
+The diagnostic binaries and third-party source checkouts remain local.
