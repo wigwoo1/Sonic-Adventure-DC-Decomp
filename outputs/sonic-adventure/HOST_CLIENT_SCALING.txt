@@ -1,0 +1,37 @@
+Windows output throughput at fixed desktop window sizes
+
+The prior output-size benchmark asked Windows to resize both the desktop
+window and its swapchain. This follow-up measures the actual Win32 client
+rectangle before and after each sample, and adds a second series that sets
+the real client size to 1280×720 without resizing its swapchain again.
+
+The default resize path produced the same 1467×895 client rectangle for
+all six trials on this desktop, even though DXGI reported distinct 1080p,
+4K and 8K backbuffers. The explicitly sized series confirmed a constant
+1280×720 client rectangle and the same three DXGI backbuffer sizes.
+
+Backbuffer    Accepted Presents/s at 1467×895    At 1280×720
+1920×1080     200–224                            208–211
+3840×2160     148–155                            152–153
+7680×4320      15–18                              17
+
+Both directions of the size sweep used the same GPU and monitor, a 240 FPS
+presentation target, 1080p internal rendering and texture sampling disabled.
+All twelve trials completed 60 individual simulation steps with no occlusion.
+Both runs of the four aspect and pixel checks passed.
+
+The low 8K submission rate persisted at both real client sizes. The desktop
+window size alone therefore cannot explain the measured difference among
+backbuffer sizes here. Scaling, composition and driver scheduling can still
+contribute to backbuffer-dependent cost. These short samples measure accepted
+submissions on this desktop. Monitor scanout, sustained game speed and actual
+game rendering remain unverified. The estimate for the whole project is 10%.
+
+Run from the project workspace with previously qualified local builds.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_client_scaling.py --workspace . --build work/sonic-adventure/jp-native-window-route-v1 --settings-build work/sonic-adventure/jp-host-display-runtime-proof-v1 --output work/sonic-adventure/jp-host-client-scaling-local
+
+Raw results and hashes are in analysis/host_client_scaling_verification.json.
+
+Microsoft reference for Win32 client dimensions
+https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclientrect
