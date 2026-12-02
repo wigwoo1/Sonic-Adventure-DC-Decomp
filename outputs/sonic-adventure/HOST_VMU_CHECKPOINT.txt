@@ -1,0 +1,39 @@
+Whole-card VMU checkpoints for a shared desktop session
+
+The authored Windows virtual-card store can now read and commit a complete
+128 KiB card under its existing exclusive writer lock. A commit first checks
+that the caller's starting image matches both the current owned image and
+the disk file. It uses the existing staged, flushed replacement to install
+all changed blocks together. A rejected or failed commit preserves the
+owned image. The legacy block APIs still use their original code and format.
+
+The build passed with warnings treated as errors. Thirty-three assertions
+covered exact byte comparisons across all blocks, snapshot buffer bounds,
+stale bases, an outside file edit and an actual Windows sharing conflict.
+After releasing the reader that blocked replacement, the same update
+succeeded. A separate synthetic save record remained unchanged.
+
+A second process held the same card lock and was forcibly stopped before a
+commit, then in a separate test after a successful commit. The original
+process could not acquire the card while the second process was alive.
+After each exit it acquired the lock and read the expected complete image.
+This verifies both sides of the commit boundary. It leaves process death
+during the OS replacement and abrupt machine power loss unverified.
+The existing 71-assertion block-store regression also passed.
+
+This storage operation is available to a future in-game and desktop VMU
+owner using the same card file. It uses synthetic input only. The original
+garden's transfer calls, VMU program execution and widget are unfinished.
+Overall project estimate remains 10%.
+
+Run from the workspace with the prior qualified native store.
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_vmu_checkpoint.py --workspace . --baseline work/sonic-adventure/jp-native-vmu-store-v3 --output work/sonic-adventure/jp-native-vmu-checkpoint-local
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_vmu_checkpoint.py --workspace . --build work/sonic-adventure/jp-native-vmu-checkpoint-local --output work/sonic-adventure/jp-native-vmu-checkpoint-proof-local
+
+The verification details are in analysis/host_vmu_checkpoint_verification.json.
+The new DLL and synthetic card images remain local. See JP_VMU_EMULATOR_PLAN.txt
+for the end-to-end requirements.
+
+Windows reference for file replacement
+https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw
