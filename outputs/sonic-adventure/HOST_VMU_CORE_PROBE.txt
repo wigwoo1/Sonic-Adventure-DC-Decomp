@@ -1,0 +1,44 @@
+VMU execution candidate and authored guest probe
+
+libevmu is a standalone C17 VMU emulator core with CPU, memory, LCD, input,
+timing and flash interfaces. The evaluated revision is
+1ae9cf95ca68f74df079b388f7bf8242160932be. The recursive submodule commits
+are recorded in analysis/host_vmu_core_probe_verification.json. libevmu
+and libgimbal carry MIT licenses. Keep the upstream checkouts and notices
+with any later distributed build, including the nested dependencies.
+
+On Linux x86-64 in WSL, GCC 13.3 and CMake 3.31.6 built the unchanged
+upstream core. All 116 cases in its five test suites passed. The upstream
+test runner reported 90 remaining allocations totaling 18,032 bytes, so
+clean shutdown across repeated embedded sessions remains unverified.
+The probe also logged an upstream property error involving
+EvmuFileManager::dataChanged during device creation.
+
+The separate authored test loads nine bytes of guest code into virtual
+flash and uses the core's actual fetch, decode and execution path. It
+checks two initial RAM values, one of which exercises 8-bit wraparound.
+The final RAM bytes, accumulator and program counter matched both expected
+results. No local firmware or retail game image was supplied.
+
+Native Windows Clang compilation stopped in libgimbal's property macros
+and in a filesystem source that expects the POSIX ssize_t type. The Linux
+result establishes a candidate core and a reproducible execution test.
+Windows integration, LCD/button timing, the Chao program and shared-card
+handoff remain unverified. Overall project estimate remains about 10%.
+
+Reproduce in a Linux shell from the workspace with Git, CMake 3.31 and
+a C17/C++20 toolchain. Use a fresh local checkout and build directory.
+
+git clone https://github.com/gyrovorbis/libevmu.git work/sonic-adventure/libevmu-local
+git -C work/sonic-adventure/libevmu-local checkout --detach 1ae9cf95ca68f74df079b388f7bf8242160932be
+git -C work/sonic-adventure/libevmu-local submodule update --init --recursive
+cmake -S work/sonic-adventure/libevmu-local -B work/sonic-adventure/libevmu-build-local -DEVMU_ENABLE_TESTS=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES="$PWD/outputs/sonic-adventure/jp_port_tools/host_vmu_core_probe.cmake.txt" -DHOST_VMU_PROBE_SOURCE="$PWD/outputs/sonic-adventure/native/host_vmu_core_probe.c"
+cmake --build work/sonic-adventure/libevmu-build-local --target host_vmu_core_probe ElysianVmuTests
+work/sonic-adventure/libevmu-build-local/host_vmu_core_probe
+work/sonic-adventure/libevmu-build-local/test/ElysianVmuTests
+
+The dependency source trees and binaries remain local.
+
+Upstream source and license
+https://github.com/gyrovorbis/libevmu/tree/1ae9cf95ca68f74df079b388f7bf8242160932be
+https://github.com/gyrovorbis/libevmu/blob/1ae9cf95ca68f74df079b388f7bf8242160932be/LICENSE

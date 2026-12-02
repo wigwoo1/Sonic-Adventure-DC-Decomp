@@ -1,0 +1,8 @@
+# Set as CMAKE_PROJECT_TOP_LEVEL_INCLUDES when configuring libevmu.
+function(add_host_vmu_core_probe)
+    add_executable(host_vmu_core_probe "${HOST_VMU_PROBE_SOURCE}")
+    set_target_properties(host_vmu_core_probe PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON)
+    target_link_libraries(host_vmu_core_probe PRIVATE libLibElysianVMU)
+endfunction()
+
+cmake_language(DEFER CALL add_host_vmu_core_probe)
