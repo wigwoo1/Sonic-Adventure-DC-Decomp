@@ -1,0 +1,48 @@
+Windows VMU card checkpoint bridge
+
+The Windows emulator probe attaches to the same 128 KiB card format and uses
+the same checkpoint DLL as the native save compatibility API. Attach takes
+the drive's exclusive lease and loads both flash banks. A checkpoint writes
+the whole card using the previous committed image as its expected base.
+Detach releases the lease. The caller controls when to save and when to
+discard pending changes. A failed checkpoint leaves the flash edits available
+for a retry after the caller clears the store error.
+
+A separate game-side test process installed an original five-byte VMU program.
+The Windows emulator executed that program from the card and verified its RAM
+result and program counter. The probe then edited bytes across the boundary
+between both flash banks and at the last address. The game-side API read the
+result back and compared every byte, including a second successful checkpoint.
+
+The verifier also covered a busy lease in both directions, ordinary detach
+without a checkpoint, process termination with unsaved edits, untouched bytes
+on a second card, and recovery after a Windows reader prevented replacement.
+No retail inputs were used. These tests cover raw card handoff, with the guest
+program executing against real emulated flash. The edits to flash were made
+by the test host. Chao transfer, a desktop widget, and a playable port remain
+unfinished. This probe exercises one attachment per emulator process. Windows
+repeat-device lifetime measurements are recorded separately in
+HOST_VMU_WINDOWS_LIFECYCLE.txt. Overall project completion is about 10%.
+
+To reproduce, first build the authored checkpoint DLL and import library
+using jp_port_tools/build_native_vmu_checkpoint.py. Use the pinned Windows
+configuration in HOST_VMU_WINDOWS_CORE.txt. Extend its CMake top-level include
+list with jp_port_tools/host_vmu_card_bridge.cmake.txt and set these variables
+to absolute paths.
+
+HOST_VMU_CARD_BRIDGE_DIR = outputs/sonic-adventure/native
+HOST_VMU_CHECKPOINT_IMPORT_LIB = the checkpoint build's jp_native_vmu_store.lib
+
+Build the host_vmu_card_bridge_probe target. Copy the matching
+jp_native_vmu_store.dll next to host_vmu_card_bridge_probe.exe and keep the
+LLVM-MinGW bin directory on PATH. From the workspace root run:
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_vmu_card_bridge.py PATH_TO_PROBE_EXE PATH_TO_CHECKPOINT_DLL
+
+The verifier uses a temporary synthetic directory and needs no retail saves.
+The probe links the existing DLL at its Windows ABI boundary. Linking the
+MSVC-target object directly into MinGW failed on the MSVC stack probe symbol.
+The compatibility probe and 116 upstream tests passed in the same Windows
+build. See analysis/host_vmu_card_bridge_verification.json for hashes and
+individual checks. The local mixed-dependency test executable is outside
+the public research archive selection.
