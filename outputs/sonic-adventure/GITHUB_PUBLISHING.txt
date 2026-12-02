@@ -66,6 +66,18 @@ python -B outputs/sonic-adventure/publish_github_snapshot.py --workspace WORKSPA
 Publish reviewed changes:
 python -B outputs/sonic-adventure/publish_github_snapshot.py --workspace WORKSPACE --publish
 
+The source-only path compares the selected build paths, byte counts and SHA-256
+hashes against the previously released BUILD_MANIFEST.json. Before reusing
+that archive, the publisher confirms its source commit and verifies both
+release asset hashes on GitHub. A source-only change updates main and reports
+the previous build release and commit. A changed build payload creates a new
+source-matched prerelease. The no-change path creates no commit or prerelease.
+
+The last verified build archive and checksum stay in publication/release-assets.
+The default prepare command writes its archive under release-assets/prepared,
+while a new upload is staged under release-assets/pending until verified.
+last_publish_result.json identifies the last verified build release.
+
 The publisher uses the normal Git Credential Manager login; tokens remain in
 memory and the OS credential store, never in the repository or command arguments.
 Credential-store/network access can require the normal execution approval.
@@ -83,8 +95,9 @@ needed and stays quiet when unchanged. This local automation requires this
 computer and Codex to be running with the needed GitHub access; it cannot promise
 uploads while the machine is off. It does not pause the decompilation goal.
 
-After publishing, verify the remote main commit equals local HEAD, the repository
-is public, and both prerelease assets are uploaded with matching sizes/hashes.
+After publishing, verify the remote main commit equals local HEAD and the repository
+is public. Check both asset hashes against the build release identified in the
+result. Its source commit can precede main when only the source snapshot changed.
 The publishing script aborts on unexpected account, visibility, stale staged
 files, credential-shaped content or upload errors. Review those errors before
 retrying rather than bypassing the checks.

@@ -1,7 +1,8 @@
 """Stage and publish source plus research builds without packaging retail inputs.
 
 Credentials are obtained only through Git's configured credential manager and
-stay in memory. The default action prepares local files; --publish uploads them.
+stay in memory. The default action prepares local files. With --publish, a
+verified release is reused when all selected build payloads match.
 """
 import argparse
 import collections
@@ -19,6 +20,8 @@ import zipfile
 
 OWNER = 'wigwoo1'
 REPO = 'Sonic-Adventure-DC-Decomp'
+ARCHIVE_NAME = 'sonic-adventure-windows-research-builds.zip'
+CHECKSUM_NAME = 'SHA256SUMS.txt'
 TEXT = {'.c', '.h', '.inc', '.py', '.ps1', '.java', '.json', '.tsv', '.txt', '.md',
         '.gradle', '.properties', '.manifest', '.xml', '.yml', '.yaml'}
 SKIP = {'__pycache__', '.git', '.gradle', 'build', 'dist', 'work', 'node_modules'}
@@ -28,6 +31,11 @@ SECRET = re.compile(rb'(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{50,
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def file_digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
 def git(folder, *args):
@@ -618,9 +626,14 @@ license is assigned; existing third-party notices remain with their components.
     build_manifest = dict(playable_game=False, kind='Existing Windows research DLLs and import libraries',
                           files=[dict(path=rel, bytes=len(raw), sha256=digest(raw)) for _,rel,raw in builds],
                           source_manifest_sha256=digest((destination/'PUBLICATION_MANIFEST.json').read_bytes()))
-    releases = workspace/'publication/release-assets'
+    print(json.dumps(dict(source_files=len(entries), source_bytes=sum(e['bytes'] for e in entries),
+                          build_files=len(builds), destination=str(destination)), indent=2), flush=True)
+    return destination, build_manifest, builds
+
+
+def write_build_archive(releases, build_manifest, builds):
     releases.mkdir(parents=True, exist_ok=True)
-    archive = releases/'sonic-adventure-windows-research-builds.zip'
+    archive = releases/ARCHIVE_NAME
     with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as out:
         for _, rel, raw in builds:
             info = zipfile.ZipInfo(rel, date_time=(2026, 1, 1, 0, 0, 0))
@@ -633,12 +646,52 @@ license is assigned; existing third-party notices remain with their components.
         assert check.testzip() is None
         for _, rel, raw in builds:
             assert digest(check.read(rel)) == digest(raw)
-    checksums = releases/'SHA256SUMS.txt'
-    checksums.write_text(digest(archive.read_bytes())+'  '+archive.name+'\n', encoding='utf-8')
-    print(json.dumps(dict(source_files=len(entries), source_bytes=sum(e['bytes'] for e in entries),
-                          build_files=len(builds), build_archive_bytes=archive.stat().st_size,
-                          destination=str(destination), archive=str(archive)), indent=2), flush=True)
-    return destination, archive, checksums
+    checksums = releases/CHECKSUM_NAME
+    checksums.write_text(file_digest(archive)+'  '+archive.name+'\n', encoding='utf-8')
+    return archive, checksums
+
+
+def previous_build_release(destination, build_manifest, request, route):
+    """Tie an unchanged payload list to a verified, publicly available archive."""
+    publication = destination.parent
+    record_path = publication/'last_publish_result.json'
+    archive = publication/'release-assets'/ARCHIVE_NAME
+    checksums = archive.with_name(CHECKSUM_NAME)
+    if not (record_path.is_file() and archive.is_file() and checksums.is_file()):
+        return None
+    record = json.loads(record_path.read_bytes())
+    archive_sha = file_digest(archive)
+    if record['archive_sha256'] != archive_sha:
+        return None
+    with zipfile.ZipFile(archive) as zipped:
+        previous = json.loads(zipped.read('BUILD_MANIFEST.json'))
+    if previous['files'] != build_manifest['files']:
+        return None
+    commit = record['commit']
+    tag = f'research-{commit[:12]}-{archive_sha[:8]}'
+    source = subprocess.check_output(['git', '-C', str(destination), 'show',
+                                      f'{commit}:PUBLICATION_MANIFEST.json'])
+    assert digest(source) == previous['source_manifest_sha256']
+    assert checksums.read_text(encoding='utf-8').split() == [archive_sha, ARCHIVE_NAME]
+    release = request(route+'/releases/tags/'+tag)
+    assert release['html_url'] == record['release'] and release['prerelease'] and not release['draft']
+    assert request(route+'/commits/'+tag)['sha'] == commit
+    assets = request(route+'/releases/'+str(release['id'])+'/assets')
+    verify_release_assets(assets, (archive, checksums))
+    return record
+
+
+def verify_release_assets(assets, files):
+    for path in files:
+        asset = next(a for a in assets if a['name'] == path.name)
+        assert asset['state'] == 'uploaded' and asset['size'] == path.stat().st_size
+        expected = file_digest(path)
+        if asset.get('digest'):
+            assert asset['digest'] == 'sha256:'+expected
+        else:
+            # Public download; do not forward the publishing token to a CDN.
+            with urllib.request.urlopen(asset['browser_download_url'], timeout=180) as response:
+                assert hashlib.file_digest(response, 'sha256').hexdigest() == expected
 
 
 def credential():
@@ -681,7 +734,7 @@ def stream_asset(url, path, token):
     return json.loads(run.stdout)
 
 
-def publish(destination, archive, checksums):
+def publish(destination, build_manifest, builds):
     token = credential()
 
     def request(path, data=None, method=None, binary=False):
@@ -714,14 +767,27 @@ def publish(destination, archive, checksums):
     if 'origin' not in remotes:
         git(destination,'remote','add','origin',remote)
     assert git(destination,'remote','get-url','origin') == remote
+    remote_ref = git(destination, 'ls-remote', 'origin', 'refs/heads/main').split()
+    remote_head = remote_ref[0] if remote_ref else None
+    prior = previous_build_release(destination, build_manifest, request, route)
+    if prior is None:
+        release_dir = destination.parent/'release-assets'
+        archive, checksums = write_build_archive(release_dir/'pending', build_manifest, builds)
     git(destination,'add','--all')
     if git(destination,'diff','--cached','--name-only'):
         git(destination,'commit','-m','Publish current recovered source, documentation and verification evidence')
     # Ordinary fast-forward push; never replace remote history.
-    git(destination,'push','--set-upstream','origin','main')
     head = git(destination,'rev-parse','HEAD')
+    if head != remote_head:
+        git(destination,'push','--set-upstream','origin','main')
     assert request(route+'/commits/main')['sha'] == head
-    tag = 'research-'+head[:12]+'-'+digest(archive.read_bytes())[:8]
+    if prior is not None:
+        print(json.dumps(dict(repository=repo['html_url'], commit=head, source_changed=head != remote_head,
+                              builds_changed=False, build_commit=prior['commit'],
+                              build_release=prior['release'], archive_sha256=prior['archive_sha256']), indent=2))
+        return
+    archive_sha = file_digest(archive)
+    tag = 'research-'+head[:12]+'-'+archive_sha[:8]
     notes = ('Research snapshot of the current recovered C, scripts, documentation and evidence. '
              'Not a playable game or complete decompilation. Overall milestone estimate remains 10%. '
              'Archive contains existing Windows research DLLs and import libraries, with per-file hashes. '
@@ -733,6 +799,8 @@ def publish(destination, archive, checksums):
         if error.code != 404:
             raise
         release = request(route+'/releases',dict(tag_name=tag,target_commitish=head,name='Research snapshot '+head[:12],body=notes,prerelease=True,draft=False))
+    assert release['prerelease'] and not release['draft']
+    assert request(route+'/commits/'+tag)['sha'] == head
     existing = {a['name']:a for a in request(route+'/releases/'+str(release['id'])+'/assets')}
     for path in (archive,checksums):
         if path.name in existing:
@@ -744,18 +812,12 @@ def publish(destination, archive, checksums):
         uploaded = stream_asset(url, path, token)
         assert uploaded['state']=='uploaded' and uploaded['size']==path.stat().st_size
     assets = request(route+'/releases/'+str(release['id'])+'/assets')
+    verify_release_assets(assets, (archive, checksums))
     for path in (archive, checksums):
-        asset = next(a for a in assets if a['name'] == path.name)
-        assert asset['state'] == 'uploaded' and asset['size'] == path.stat().st_size
-        if asset.get('digest'):
-            assert asset['digest'] == 'sha256:'+digest(path.read_bytes())
-        else:
-            # Public download; do not forward the publishing token to a CDN.
-            with urllib.request.urlopen(asset['browser_download_url'], timeout=180) as response:
-                assert digest(response.read()) == digest(path.read_bytes())
+        path.replace(release_dir/path.name)
     result = dict(repository=repo['html_url'], visibility='public', commit=head,
                   release=release['html_url'], assets_verified=2,
-                  archive_sha256=digest(archive.read_bytes()))
+                  archive_sha256=archive_sha, source_changed=head != remote_head, builds_changed=True)
     (destination.parent/'last_publish_result.json').write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(result,indent=2))
 
@@ -770,6 +832,10 @@ def main():
     prepared=prepare(workspace)
     if args.publish:
         publish(*prepared)
+    else:
+        _, build_manifest, builds = prepared
+        archive, _ = write_build_archive(workspace/'publication/release-assets/prepared', build_manifest, builds)
+        print(json.dumps(dict(prepared_archive=str(archive), build_archive_bytes=archive.stat().st_size), indent=2))
 
 
 if __name__=='__main__':

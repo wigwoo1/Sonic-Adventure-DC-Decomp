@@ -12,37 +12,40 @@ import time
 
 from build_native_aspect_window import sha
 from host_display_panel import Settings, SettingsStore
-from host_display_preview import PAD_START, run_preview
+from host_display_preview import run_preview
+from host_preview_input_map import BUTTONS, PAD_START
 from host_windows_input import Sample, Source
 from verify_host_vmu_guest_save import EXPECTED_PAGE, PAGE, SIZE
 from verify_host_vmu_round_trip import widget_messages
 from verify_native_vmu_handoff_launch import WM_CLOSE, WM_KEYDOWN, WM_KEYUP, bounded
 
 
-def run_worker(build, settings_dll, input_dll, output, *, repeat_visits=False):
+def run_worker(build, settings_dll, input_dll, output, *, repeat_visits=False, remap_vmu=False):
     polls = 0
     second_visit = False
+    start_button = BUTTONS['dpad_up'] if remap_vmu else PAD_START
 
     @Source
     def pad(_context, samples):
         nonlocal polls, second_visit
         polls += 1
-        start = PAD_START if 4 <= polls <= 8 or polls == 14 else 0
+        start = start_button if 4 <= polls <= 8 or polls == 14 else 0
         if repeat_visits and not second_visit and polls > 60 and (output / 'returned/return.json').is_file():
-            start = PAD_START
+            start = start_button
             second_visit = True
         samples[0] = Sample(1, start, 127, 0, 0, 0, 0, 0)
         return 1
 
     report = run_preview(build, settings_dll, output / 'settings.bin', output / 'catalog',
                          motion=True, input_dll=input_dll, input_source=pad, seconds=3 if repeat_visits else 2,
-                         vmu_config=output / 'vmu.json')
+                         vmu_config=output / 'vmu.json',
+                         input_map=output / 'input-map.json' if remap_vmu else None)
     assert polls == report['simulation_steps'] == report['input']['polls']
     print(json.dumps(report))
 
 
 def verify(build, settings_dll, input_dll, dll, window, seeder, output, *,
-           return_after_preview=False, repeat_visits=False):
+           return_after_preview=False, repeat_visits=False, remap_vmu=False):
     output.mkdir()
     fixture = output / 'authored-seed'
     fixture.mkdir()
@@ -76,6 +79,9 @@ def verify(build, settings_dll, input_dll, dll, window, seeder, output, *,
                '--output', str(output)]
     if repeat_visits:
         command.append('--repeat-visits')
+    if remap_vmu:
+        (output / 'input-map.json').write_text('{"version": 1, "bindings": {"vmu": "dpad_up"}}\n', encoding='utf-8')
+        command.append('--remap-vmu')
     find, message, post = widget_messages()
     notices = Queue()
     handle = None
@@ -154,6 +160,8 @@ def verify(build, settings_dll, input_dll, dll, window, seeder, output, *,
                  verifier_sha256=sha(Path(__file__)), retail_inputs_used=False,
                  returned_after_preview_closed=return_after_preview, repeat_visits_verified=repeat_visits,
                  playable=False, overall_completion_percent=10)
+    if remap_vmu:
+        proof.update(remapped_vmu_button='dpad_up', input_map_sha256=sha(output / 'input-map.json'))
     evidence = json.dumps(proof, indent=2) + '\n'
     (output / 'verification.json').write_text(evidence, encoding='utf-8')
     print(evidence, end='')
@@ -166,6 +174,7 @@ if __name__ == '__main__':
     for option in ('dll', 'window', 'seeder'):
         parser.add_argument('--' + option, type=Path)
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--remap-vmu', action='store_true', help='open the widget from the mapped D-pad Up action')
     scenario = parser.add_mutually_exclusive_group()
     scenario.add_argument('--return-after-preview', action='store_true',
                           help='return the VMU after the preview window has closed')
@@ -173,9 +182,10 @@ if __name__ == '__main__':
     args = parser.parse_args()
     common = args.build.resolve(), args.settings_dll.resolve(), args.input_dll.resolve()
     if args.worker:
-        run_worker(*common, args.output.resolve(), repeat_visits=args.repeat_visits)
+        run_worker(*common, args.output.resolve(), repeat_visits=args.repeat_visits, remap_vmu=args.remap_vmu)
     else:
         if not all((args.dll, args.window, args.seeder)):
             parser.error('--dll, --window and --seeder are required')
         verify(*common, args.dll.resolve(), args.window.resolve(), args.seeder.resolve(), args.output.resolve(),
-               return_after_preview=args.return_after_preview, repeat_visits=args.repeat_visits)
+               return_after_preview=args.return_after_preview, repeat_visits=args.repeat_visits,
+               remap_vmu=args.remap_vmu)

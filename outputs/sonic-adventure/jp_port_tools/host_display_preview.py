@@ -15,6 +15,7 @@ from host_display_panel import SettingsStore
 from host_display_runtime import OutputResizeError
 from host_live_subtitles import LiveSubtitleSelection
 from host_preview_build import preview_libraries
+from host_preview_input_map import InputMap, PAD_A, PAD_START, PAD_LEFT, PAD_RIGHT
 from host_subtitles import SubtitleGeometry, SubtitleTrack, read_language_preference, select_subtitle_track
 from host_try_present_runtime import TryPresentRuntime
 from host_vmu_round_trip import VmuRoundTrip
@@ -29,8 +30,7 @@ from verify_native_paced_presentation import TriangleQueue
 from verify_native_texture_quality import checkerboard_frame
 
 
-PAD_A, PAD_START, PAD_LEFT, PAD_RIGHT = 4, 8, 64, 128
-AXIS_DEAD_ZONE, POSITION_SCALE = 16, 512
+POSITION_SCALE = 512
 RESTORE_WINDOW_FLAGS = 0x0004 | 0x0010  # SWP_NOZORDER | SWP_NOACTIVATE
 PHASE_DENOMINATOR = 1_000_000_000
 
@@ -135,8 +135,9 @@ class MovingTriangle:
 
 
 class PreviewControls:
-    def __init__(self, device, reset_cue=None, start_vmu=None):
+    def __init__(self, device, reset_cue=None, start_vmu=None, *, mapping=InputMap()):
         self.device = device
+        self.mapping = mapping
         self.reset_cue = reset_cue
         self.start_vmu = start_vmu
         self.position = 0
@@ -147,19 +148,15 @@ class PreviewControls:
         for _ in range(steps):
             self.previous_position = self.position
             pad = self.device.next_pad()
-            if self.start_vmu is not None and pad.press & PAD_START:
+            if self.start_vmu is not None and pad.press & self.mapping.vmu:
                 self.start_vmu()
-            if pad.press & PAD_A:
+            if pad.press & self.mapping.reset:
                 self.previous_position = self.position = 0
                 self.reset_presses += 1
                 if self.reset_cue is not None:
                     self.reset_cue.trigger()
                 continue
-            directions = pad.on & (PAD_LEFT | PAD_RIGHT)
-            if directions:
-                axis = 127 * (int(bool(directions & PAD_RIGHT)) - int(bool(directions & PAD_LEFT)))
-            else:
-                axis = pad.x1 if abs(pad.x1) > AXIS_DEAD_ZONE else 0
+            axis = self.mapping.horizontal(pad)
             limit = 8 * POSITION_SCALE
             self.position = min(limit, max(-limit, self.position + axis))
 
@@ -201,11 +198,14 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
                 watch=False, motion=False, seconds=None, input_dll=None, input_source=None,
                 audio_dll=None, mute_audio=False, vmu_config=None, subtitle_track=None, subtitle_font=None,
                 voice_ffmpeg=None, present_mode='waitable', interpolate_motion=False,
-                subtitle_library=None, subtitle_language=None, watch_language=False):
+                subtitle_library=None, subtitle_language=None, watch_language=False, input_map=None):
     if present_mode not in ('waitable', 'buffered'):
         raise ValueError('Choose waitable or buffered presentation.')
     if input_dll is not None and not motion:
         raise ValueError('Windows input requires the moving triangle preview.')
+    if input_map is not None and input_dll is None:
+        raise ValueError('A preview input map requires --input-dll and --motion.')
+    mapping = InputMap.read(input_map) if input_map is not None else InputMap()
     if interpolate_motion and not motion:
         raise ValueError('Visual interpolation requires the moving triangle preview.')
     if vmu_config is not None and input_dll is None:
@@ -284,7 +284,8 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
                 cue = ResetCue(audio)
         if input_dll is not None:
             device = cleanup.enter_context(WindowsInput(input_dll, hwnd, input_source))
-            controls = PreviewControls(device, cue, vmu.start_from_preview if vmu is not None else None)
+            controls = PreviewControls(device, cue, vmu.start_from_preview if vmu is not None else None,
+                                       mapping=mapping)
 
         def acquire():
             if triangle is None:
@@ -440,10 +441,11 @@ if __name__ == '__main__':
     parser.add_argument('--present-mode', choices=('waitable', 'buffered'), default='waitable',
                         help='select the DXGI presentation queue mode')
     parser.add_argument('--input-dll', type=Path, help='control the moving triangle using the Windows input DLL')
+    parser.add_argument('--input-map', type=Path, help='apply a local preview action mapping')
     parser.add_argument('--audio-dll', type=Path, help='play local subtitle voices or the triangle reset cue')
     parser.add_argument('--voice-ffmpeg', type=Path, help='FFmpeg executable for local ADX voice clips')
     parser.add_argument('--mute-audio', action='store_true', help='mute this preview audio session')
-    parser.add_argument('--vmu-config', type=Path, help='open a local VMU widget when Start is pressed')
+    parser.add_argument('--vmu-config', type=Path, help='enable the preview action that opens the local VMU widget')
     subtitle_source = parser.add_mutually_exclusive_group()
     subtitle_source.add_argument('--subtitle-track', type=Path, help='display a local UTF-8 subtitle timeline')
     subtitle_source.add_argument('--subtitle-library', type=Path, help='choose a locale from a local track library')
@@ -478,7 +480,7 @@ if __name__ == '__main__':
                              subtitle_library=args.subtitle_library, subtitle_language=args.subtitle_language,
                              watch_language=args.watch_language,
                              voice_ffmpeg=args.voice_ffmpeg, present_mode=args.present_mode,
-                             interpolate_motion=args.interpolate_motion)
+                             interpolate_motion=args.interpolate_motion, input_map=args.input_map)
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f'{error}\n')
     print(json.dumps(report, indent=2))

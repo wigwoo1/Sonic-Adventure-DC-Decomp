@@ -212,6 +212,27 @@ keys, a controller's left stick, or its D-pad to move sideways. Space or
 controller A resets the position once per press. The native input provider
 is polled once per simulation step. See JP_NATIVE_INPUT.txt to build the DLL.
 
+To change the preview actions, save a local JSON file and add
+`--input-map PATH_TO_JSON` alongside `--motion --input-dll PATH_TO_DLL`.
+For example, this maps reset to B or Z, VMU to D-pad up or the Up arrow,
+and movement to controller X/Y or keyboard X/C.
+
+{
+  "version": 1,
+  "bindings": {"reset": "b", "vmu": "dpad_up", "left": "x", "right": "y"},
+  "dead_zone": 64,
+  "invert_axis": true
+}
+
+Omitted values keep their defaults. Use a distinct button for each of the four
+actions. Button names and their corresponding keyboard inputs are a (Space),
+b (Z), x (X), y (C), start (Enter), dpad_up/down/left/right (arrow keys),
+left_shoulder_or_trigger (Q), and right_shoulder_or_trigger (E).
+The dead zone is 0 to 127 in native axis units, with a default of 16. Stick
+inversion defaults to false and also reverses the A/D analog keyboard input.
+Assigned direction buttons override the analog input. Pressing both cancels
+movement. Launch the preview again to apply edits to the file.
+
 Add --audio-dll and the path to the qualified audio DLL to hear a short
 authored confirmation tone on reset. For example, use
 `work/sonic-adventure/jp-native-audio-v5/jp_native_audio.dll`. The cue is
@@ -282,6 +303,11 @@ through the real WASAPI render client. Each scripted held press queues one
 40 ms tone. The verifier checks the exact PCM byte hash, full drain and
 worker shutdown at all three presentation targets. The test uses a muted
 session. Speaker audibility remains unverified.
+Add --remapped --interpolate-motion to check custom actions, the analog dead
+zone and inversion, and matching input and simulation counts at each target.
+The verifier also rejects malformed mappings and checks the VMU action callback.
+See analysis/host_preview_input_mapping_verification.json for both input
+scenarios and the native widget round trip.
 
 Recorded frame rates are pacing targets. Three accepted Presents per 8K
 case establish that the preview can submit those frames. Sustained FPS,
@@ -325,3 +351,5 @@ Add --repeat-visits to verify that two visits preserve the latest save
 and keep earlier output directories intact. These cases are separate test
 options. Repeat-visit evidence is in
 analysis/host_preview_vmu_repeat_verification.json.
+Use --remap-vmu with --repeat-visits to open the widget using a custom D-pad
+Up binding and verify the same save and return behavior.
