@@ -1,0 +1,30 @@
+Windows presentation throughput by output size
+
+The same synthetic triangle rendered internally at 1920×1080 throughout the
+test. Output sizes of 1920×1080, 3840×2160 and 7680×4320 used render scales of
+100%, 50% and 25% respectively. Textures were disabled. Each size had one
+roughly one-second sample in ascending order and one in descending order.
+Each sample used a 240 FPS presentation target and a 60 Hz simulation.
+
+Output       Accepted DXGI Presents per second
+1920×1080    196–197
+3840×2160     94–114
+7680×4320     13–14
+
+All six samples executed 60 individual simulation steps. DXGI reported no
+occlusion. The native successful-Present counter agreed with the caller.
+The renderer and desktop output used the NVIDIA GeForce RTX 5070 Laptop GPU
+throughout the test. The four aspect and pixel checks also passed.
+
+In this session, increasing output size reduced the rate at which DXGI
+accepted frames even when internal scene resolution stayed fixed. The resize
+changed the window and backbuffer together. The test does not isolate the
+cost of scaling, composing, copying or displaying the resulting frames.
+Accepted Presents measure submission. Physical refresh and gameplay remain
+unverified. Overall project completion remains approximately 10%.
+
+Run from the workspace with the qualified window-route and settings builds.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_host_output_scaling.py --workspace . --build work/sonic-adventure/jp-native-window-route-v1 --settings-build work/sonic-adventure/jp-host-display-runtime-proof-v1 --output work/sonic-adventure/jp-host-output-scaling-local
+
+Raw results and hashes are in analysis/host_output_scaling_verification.json.
