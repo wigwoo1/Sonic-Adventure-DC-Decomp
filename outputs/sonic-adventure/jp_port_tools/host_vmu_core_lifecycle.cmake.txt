@@ -1,0 +1,8 @@
+# Set as CMAKE_PROJECT_TOP_LEVEL_INCLUDES when configuring libevmu on Linux.
+function(add_host_vmu_core_lifecycle)
+    add_executable(host_vmu_core_lifecycle "${HOST_VMU_LIFECYCLE_SOURCE}")
+    set_target_properties(host_vmu_core_lifecycle PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON)
+    target_link_libraries(host_vmu_core_lifecycle PRIVATE libLibElysianVMU)
+endfunction()
+
+cmake_language(DEFER CALL add_host_vmu_core_lifecycle)

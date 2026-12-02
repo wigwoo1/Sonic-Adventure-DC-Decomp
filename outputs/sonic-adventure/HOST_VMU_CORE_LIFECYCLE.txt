@@ -1,0 +1,37 @@
+VMU core Windows build and session lifecycle
+
+The second Windows build used LLVM-MinGW 20261117, targeting native
+x86_64 Windows and UCRT. The downloaded toolchain matched its upstream
+release SHA-256. A separate compile confirmed the required POSIX ssize_t
+type is available with the MinGW headers. The libevmu build still stopped
+in the pinned libgimbal dependency. Both Windows toolchains reached an
+invalid GBL_PROPERTY_FLAG_ expansion in the property macro. No Windows
+emulator executable was produced.
+
+On the established Linux build, the authored lifecycle probe opens a VMU
+device, loads a synthetic instruction sequence into virtual flash, executes
+it, checks RAM and the program counter, and releases the device. Two fresh
+processes each performed 32 warmup sessions and 256 measured sessions.
+All 576 guest executions and their result checks passed.
+
+Measured sessions                 0       64      128      192      256
+Live heap bytes in both runs   89,824  141,040  194,768  243,216  291,216
+
+The glibc allocator reported another 201,392 bytes in use after 256 measured
+sessions in each run. Mapped allocation bytes remained zero. This identifies
+repeatable heap retention after device release. The diagnostic does not
+attribute retained allocations to an individual object or code path.
+No firmware, retail program or save was used. Overall project estimate is 10%.
+
+With the pinned Linux checkout from HOST_VMU_CORE_PROBE.txt, configure a
+fresh Linux build directory and run the lifecycle target.
+
+cmake -S work/sonic-adventure/libevmu-local -B work/sonic-adventure/libevmu-lifecycle-local -DCMAKE_BUILD_TYPE=Release -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES="$PWD/outputs/sonic-adventure/jp_port_tools/host_vmu_core_lifecycle.cmake.txt" -DHOST_VMU_LIFECYCLE_SOURCE="$PWD/outputs/sonic-adventure/native/host_vmu_core_lifecycle.c"
+cmake --build work/sonic-adventure/libevmu-lifecycle-local --target host_vmu_core_lifecycle
+work/sonic-adventure/libevmu-lifecycle-local/host_vmu_core_lifecycle
+
+Evidence and hashes are in analysis/host_vmu_core_lifecycle_verification.json.
+The toolchain, upstream source and test binaries remain local.
+
+Upstream LLVM-MinGW release
+https://github.com/mstorsjo/llvm-mingw/releases/tag/20261117
