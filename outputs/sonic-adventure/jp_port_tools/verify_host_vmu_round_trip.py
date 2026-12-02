@@ -2,7 +2,9 @@
 
 import argparse
 import ctypes as C
+from ctypes import wintypes as W
 import json
+import os
 from pathlib import Path
 from queue import Queue
 import re
@@ -10,8 +12,10 @@ import subprocess
 import sys
 from threading import Thread
 import time
+from unittest.mock import patch
 
 from build_native_aspect_window import sha
+from host_vmu_round_trip import EXPORT_RETRY_DELAYS, HandoffLock, VmuCardBusy, write_return
 from native_packet_test_support import bind
 from verify_host_vmu_guest_save import EXPECTED_PAGE, PAGE, SIZE
 from verify_native_vmu_handoff_launch import GUEST_SETTLE_SECONDS, WM_CLOSE, WM_KEYDOWN, WM_KEYUP, bounded
@@ -53,6 +57,58 @@ def widget_messages():
         assert send(handle, event, key, 0, 2, 1000, C.byref(result)), C.get_last_error()
 
     return find, message, post
+
+
+def verify_export_retry(output):
+    kernel = C.WinDLL('kernel32', use_last_error=True)
+    open_dir = bind(kernel, 'CreateFileW', W.HANDLE, W.LPCWSTR, W.DWORD, W.DWORD, P,
+                    W.DWORD, W.DWORD, W.HANDLE)
+    close = bind(kernel, 'CloseHandle', W.BOOL, W.HANDLE)
+    rename = os.rename
+    refusals = []
+
+    def hold_first_attempt(stage, target):
+        if refusals:
+            return rename(stage, target)
+        # OPEN_EXISTING with FILE_FLAG_BACKUP_SEMANTICS and no delete sharing.
+        handle = open_dir(str(stage), 0x80000000, 1, None, 3, 0x02000000, None)
+        assert handle != P(-1).value, C.get_last_error()
+        try:
+            rename(stage, target)
+        except PermissionError as error:
+            refusals.append(error.winerror)
+            raise
+        else:
+            raise AssertionError('Windows did not reject the move while the handle was open')
+        finally:
+            assert close(handle)
+
+    payload = [('FIXTURE', bytes(range(256)) * 2)]
+    target = output / 'retry-export'
+    with patch('host_vmu_round_trip.os.rename', side_effect=hold_first_attempt) as move:
+        write_return(target, payload, {})
+        assert move.call_count == 2 and refusals in ([5], [32])
+    assert (target / '01-FIXTURE.bin').read_bytes() == payload[0][1]
+    with patch('host_vmu_round_trip.os.rename', side_effect=C.WinError(5)) as move:
+        try:
+            write_return(output / 'never-exported', payload, {})
+        except PermissionError:
+            assert move.call_count == len(EXPORT_RETRY_DELAYS)
+        else:
+            raise AssertionError('Persistent access denial unexpectedly succeeded')
+    assert not (output / 'never-exported').exists()
+    with patch('host_vmu_round_trip.os.rename', wraps=rename) as move:
+        try:
+            write_return(target, [('FIXTURE', b'replacement')], {})
+        except OSError:
+            assert move.call_count == 1
+        else:
+            raise AssertionError('An occupied export directory was replaced')
+    assert (target / '01-FIXTURE.bin').read_bytes() == payload[0][1]
+    assert not list(output.glob('.vmu-return-*'))
+    return dict(native_refusal_winerror=refusals[0], successful_move_attempts=2,
+                persistent_denial_attempts=len(EXPORT_RETRY_DELAYS),
+                occupied_output_preserved=True, staging_cleaned=True)
 
 
 def verify(dll, window, seeder, output):
@@ -118,6 +174,18 @@ def verify(dll, window, seeder, output):
                 assert pid, notice
                 handle = bounded(lambda: find(int(pid[1])))
                 assert not target.exists()
+                try:
+                    competing_lock = HandoffLock(media)
+                except VmuCardBusy:
+                    pass
+                else:
+                    competing_lock.close()
+                    raise AssertionError('The handoff did not retain its host lock while the widget was open')
+                competing = output / 'concurrent-result'
+                conflict = subprocess.run([*command, *names, '--output', str(competing)],
+                                          capture_output=True, text=True, timeout=10)
+                assert conflict.returncode == 1 and 'This VMU card is already in use' in conflict.stderr
+                assert not competing.exists() and card.read_bytes() == initial
                 message(handle, WM_KEYDOWN, ord('Z'))
                 time.sleep(GUEST_SETTLE_SECONDS)
                 message(handle, WM_KEYUP, ord('Z'))
@@ -157,6 +225,7 @@ def verify(dll, window, seeder, output):
     discard = launch(output / 'after-window-close', save=False)
     returned = output / 'after-f8'
     saved = launch(returned, save=True)
+    HandoffLock(media).close()
     original_manifest = (returned / 'return.json').read_bytes()
     collision = subprocess.run([*command, *names, '--output', str(returned)],
                                capture_output=True, text=True, timeout=15)
@@ -168,6 +237,8 @@ def verify(dll, window, seeder, output):
                   partial_block_rejected_before_card_creation=True,
                   window_close=discard, widget_f8=saved, missing_file_preserved_card=True,
                   occupied_destination_preserved=True, window_sha256=sha(window), sdk_dll_sha256=sha(dll),
+                  concurrent_handoff_rejected=True, lock_released_after_return=True,
+                  export_retry=verify_export_retry(output),
                   launcher_sha256=sha(script), verifier_sha256=sha(Path(__file__)),
                   retail_inputs_used=False, playable_game=False, overall_completion_percent=10)
     evidence = json.dumps(result, indent=2) + '\n'

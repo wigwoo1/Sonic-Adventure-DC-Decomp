@@ -13,7 +13,7 @@ from host_display_panel import Settings, SettingsStore
 from host_subtitles import SubtitleTrack
 
 
-def verify(build, settings_dll, output):
+def verify(build, settings_dll, output, webvtt=False):
     output.mkdir()
     script = Path(__file__).with_name('host_display_preview.py')
     settings = output / 'settings.bin'
@@ -24,7 +24,23 @@ def verify(build, settings_dll, output):
         dict(start_tick=40, end_tick=90, text='Café du matin\nThe test scene is ready.'),
         dict(start_tick=150, end_tick=180, text='The preview is closing.'),
     ])
-    track_path.write_text(json.dumps(authored, ensure_ascii=False), encoding='utf-8-sig')
+    if webvtt:
+        vtt = output / 'authored captions.vtt'
+        vtt.write_bytes(('WEBVTT\r\n\r\nNOTE Authored fixture\r\n\r\n'
+                         'intro\r\n00:00.000 --> 00:00.333\r\nPreparing the preview\r\n\r\n'
+                         '00:00.660 --> 00:01.500\r\nCafé du matin\r\nThe test scene is ready.\r\n\r\n'
+                         '00:00:02.500 --> 00:00:03.000\r\nThe preview is closing.\r\n').encode('utf-8-sig'))
+        vtt_hash = sha(vtt)
+        importer = script.with_name('import_webvtt_track.py')
+        convert = [sys.executable, '-B', str(importer), '--input', str(vtt), '--output', str(track_path)]
+        run = subprocess.run(convert, capture_output=True, text=True, timeout=10)
+        assert run.returncode == 0 and sha(vtt) == vtt_hash, run.stderr
+        assert json.loads(track_path.read_bytes()) == authored
+        created = sha(track_path)
+        again = subprocess.run(convert, capture_output=True, text=True, timeout=10)
+        assert again.returncode == 1 and 'existing file was preserved' in again.stderr and sha(track_path) == created
+    else:
+        track_path.write_text(json.dumps(authored, ensure_ascii=False), encoding='utf-8-sig')
     source_hash = sha(track_path)
     track = SubtitleTrack(track_path)
     assert track.cue_at(39) is None and track.cue_at(40).text.startswith('Café')
@@ -79,6 +95,10 @@ def verify(build, settings_dll, output):
                   launcher_sha256=sha(script), verifier_sha256=sha(Path(__file__)), track_sha256=source_hash,
                   renderer_manifest_sha256=sha(build / 'build_verification.json'),
                   retail_assets_used=False, playable=False, overall_completion_percent=10)
+    if webvtt:
+        result['webvtt_import'] = dict(importer_sha256=sha(importer), original_preserved=sha(vtt) == vtt_hash,
+                                      utf8_bom_and_crlf_verified=True, source_sha256=vtt_hash,
+                                      existing_output_preserved=True, integer_tick_conversion_verified=True)
     evidence = json.dumps(result, indent=2) + '\n'
     (output / 'verification.json').write_text(evidence, encoding='utf-8')
     print(evidence, end='')
@@ -88,5 +108,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ('build', 'settings-dll', 'output'):
         parser.add_argument('--' + option, type=Path, required=True)
+    parser.add_argument('--webvtt', action='store_true')
     args = parser.parse_args()
-    verify(args.build.resolve(), args.settings_dll.resolve(), args.output.resolve())
+    verify(args.build.resolve(), args.settings_dll.resolve(), args.output.resolve(), args.webvtt)

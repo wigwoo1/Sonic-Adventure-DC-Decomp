@@ -244,7 +244,7 @@ def run_preview(build, settings_dll, settings, catalog_dir, limit=None, capture=
                 cue = ResetCue(audio)
         if input_dll is not None:
             device = cleanup.enter_context(WindowsInput(input_dll, hwnd, input_source))
-            controls = PreviewControls(device, cue, vmu.start if vmu is not None else None)
+            controls = PreviewControls(device, cue, vmu.start_from_preview if vmu is not None else None)
 
         def acquire():
             if triangle is None:

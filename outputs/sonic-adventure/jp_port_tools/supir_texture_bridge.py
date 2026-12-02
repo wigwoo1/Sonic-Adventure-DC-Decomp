@@ -20,6 +20,7 @@ from verify_native_texels import Level
 
 SUPIR_REVISION = 'bda91af2000042f8bedfec8897d92917e67c1d88'
 SUPIR_ENTRY_SHA256 = 'e98976376d3dca2664bb23b5f9688857aadeeaba81a47dc06e10b20f670715d9'
+DEFAULT_MIN_SIZE = 1024
 
 
 def sha(path):
@@ -141,12 +142,18 @@ def read_job(directory, approved_sha256=None):
         return identity, size, original.copy()
 
 
-def supir_command(directory, checkout, python, result, variant, steps, seed):
+def validate_inference_options(variant, steps, min_size):
+    if variant not in ('F', 'Q') or not 1 <= steps <= 1000:
+        raise ValueError('Choose SUPIR model F or Q and between 1 and 1000 steps')
+    if type(min_size) is not int or min_size < 64:
+        raise ValueError('SUPIR minimum working size must be an integer of at least 64 pixels')
+
+
+def supir_command(directory, checkout, python, result, variant, steps, seed, min_size=DEFAULT_MIN_SIZE):
     entry = checkout / 'test.py'
     if sha(entry) != SUPIR_ENTRY_SHA256:
         raise ValueError(f'SUPIR test.py differs from the supported upstream revision {SUPIR_REVISION}')
-    if variant not in ('F', 'Q') or not 1 <= steps <= 1000:
-        raise ValueError('Choose SUPIR model F or Q and between 1 and 1000 steps')
+    validate_inference_options(variant, steps, min_size)
     identity, size, original = read_job(directory)
     result.mkdir()
     inputs = result / 'input'
@@ -154,19 +161,20 @@ def supir_command(directory, checkout, python, result, variant, steps, seed):
     original.convert('RGB').save(inputs / 'texture.png')
     return [str(python), str(entry), '--img_dir', str(inputs), '--save_dir', str(result / 'output'),
             '--upscale', str(size[0] // identity.width), '--SUPIR_sign', variant, '--seed', str(seed),
-            '--edm_steps', str(steps), '--num_samples', '1', '--no_llava', '--loading_half_params',
+            '--edm_steps', str(steps), '--min_size', str(min_size), '--num_samples', '1',
+            '--no_llava', '--loading_half_params',
             '--use_tile_vae', '--a_prompt', 'Preserve the source colors, composition and edges.',
             '--n_prompt', '']
 
 
-def run_supir(directory, checkout, python, result, variant='F', steps=30, seed=1234):
-    command = supir_command(directory, checkout, python, result, variant, steps, seed)
+def run_supir(directory, checkout, python, result, variant='F', steps=30, seed=1234, min_size=DEFAULT_MIN_SIZE):
+    command = supir_command(directory, checkout, python, result, variant, steps, seed, min_size)
     with (result / 'supir.log').open('wb') as log:
         subprocess.run(command, check=True, cwd=checkout, stdout=log, stderr=subprocess.STDOUT)
     _, size, _ = read_job(directory)
     rendered = result / 'output' / 'texture_0.png'
     output_sha256 = verify_rendered(rendered, size)
-    run = run_inputs(directory, variant, steps, seed) | {'output_sha256': output_sha256}
+    run = run_inputs(directory, variant, steps, seed, min_size) | {'output_sha256': output_sha256}
     (result / 'run.json').write_text(json.dumps(run, indent=2) + '\n', encoding='utf-8')
     return rendered
 
@@ -184,8 +192,12 @@ def job_provenance(directory):
                 job_sha256=sha(directory / 'job.json'))
 
 
-def run_inputs(directory, variant, steps, seed):
-    return job_provenance(directory) | dict(variant=variant, steps=steps, seed=seed)
+def inference_settings(variant, steps, seed, min_size):
+    return dict(variant=variant, steps=steps, seed=seed, min_size=min_size)
+
+
+def run_inputs(directory, variant, steps, seed, min_size=DEFAULT_MIN_SIZE):
+    return job_provenance(directory) | inference_settings(variant, steps, seed, min_size)
 
 
 def batch_jobs(jobs):
@@ -203,9 +215,13 @@ def batch_jobs(jobs):
     return selected
 
 
-def validate_batch_result(directory, size, settings):
-    run = json.loads((directory / 'run.json').read_bytes())
-    if not isinstance(run, dict) or any(run.get(key) != value for key, value in settings.items()):
+def validate_batch_result(directory, size, settings, *, run=None):
+    if run is None:
+        run = json.loads((directory / 'run.json').read_bytes())
+    if not isinstance(run, dict):
+        raise ValueError('Invalid SUPIR run receipt')
+    actual = {'min_size': DEFAULT_MIN_SIZE} | run
+    if any(actual.get(key) != value for key, value in settings.items()):
         raise ValueError('The existing result belongs to a different job or inference settings')
     rendered = directory / 'output' / 'texture_0.png'
     if verify_rendered(rendered, size) != run.get('output_sha256'):
@@ -213,16 +229,25 @@ def validate_batch_result(directory, size, settings):
     return rendered, run['output_sha256']
 
 
-def run_batch(jobs, checkout, python, result, variant='F', steps=30, seed=1234):
+def validate_review_result(directory, size, job):
+    raw = (directory / 'run.json').read_bytes()
+    run = json.loads(raw)
+    settings = job_provenance(job)
+    if isinstance(run, dict) and run.get('engine') == 'comfyui-supir':
+        settings = dict(engine='comfyui-supir', receipt_version=1, job_sha256=settings['job_sha256'])
+    png, checksum = validate_batch_result(directory, size, settings, run=run)
+    return png, checksum, hashlib.sha256(raw).hexdigest()
+
+
+def run_batch(jobs, checkout, python, result, variant='F', steps=30, seed=1234, min_size=DEFAULT_MIN_SIZE):
     if sha(checkout / 'test.py') != SUPIR_ENTRY_SHA256:
         raise ValueError(f'SUPIR test.py differs from the supported upstream revision {SUPIR_REVISION}')
-    if variant not in ('F', 'Q') or not 1 <= steps <= 1000:
-        raise ValueError('Choose SUPIR model F or Q and between 1 and 1000 steps')
+    validate_inference_options(variant, steps, min_size)
     selected = batch_jobs(jobs)
     result.mkdir(parents=True, exist_ok=True)
     records = []
     for identity, (directory, size, provenance) in selected.items():
-        settings = provenance | dict(variant=variant, steps=steps, seed=seed)
+        settings = provenance | inference_settings(variant, steps, seed, min_size)
         destination = result / identity
         attempt = None
         record = dict(identity=identity, job=str(directory))
@@ -233,7 +258,7 @@ def run_batch(jobs, checkout, python, result, variant='F', steps=30, seed=1234):
             else:
                 attempt = Path(tempfile.mkdtemp(prefix='.supir-attempt-', dir=result))
                 stage = attempt / 'result'
-                run_supir(directory, checkout, python, stage, variant, steps, seed)
+                run_supir(directory, checkout, python, stage, variant, steps, seed, min_size)
                 rendered, _ = validate_batch_result(stage, size, settings)
                 stage.rename(destination)
                 attempt.rmdir()
@@ -256,16 +281,16 @@ def review_candidates(jobs, result):
             entry['status'] = 'missing'
         else:
             try:
-                image, digest = validate_batch_result(source, size, provenance)
+                image, digest, receipt = validate_review_result(source, size, directory)
                 entry.update(status='available', png=str(image), png_sha256=digest,
-                             run_sha256=sha(source / 'run.json'))
+                             run_sha256=receipt)
             except (OSError, ValueError) as error:
                 entry.update(status='invalid', error=str(error))
         entries.append(entry)
     return dict(version=1, entries=entries)
 
 
-def approved_entries(review):
+def read_review(review):
     manifest = json.loads(review.read_bytes())
     if not isinstance(manifest, dict) or manifest.get('version') != 1 or not isinstance(manifest.get('entries'), list):
         raise ValueError('Unknown batch review format')
@@ -279,7 +304,11 @@ def approved_entries(review):
         if entry.get('decision') not in ('pending', 'approved', 'rejected'):
             raise ValueError(f'Unknown review decision for {identity}')
         decisions[identity] = entry
-    return [entry for entry in decisions.values() if entry['decision'] == 'approved']
+    return manifest
+
+
+def approved_entries(review):
+    return [entry for entry in read_review(review)['entries'] if entry['decision'] == 'approved']
 
 
 def install_reviewed_batch(jobs, result, review, catalog):
@@ -319,6 +348,12 @@ def install_reviewed_batch(jobs, result, review, catalog):
 
 def import_replacement(directory, rendered, catalog, approved_sha256=None, approved_job_sha256=None):
     identity, requested_size, original = read_job(directory, approved_job_sha256)
+    replacement = replacement_image(original, requested_size, rendered, approved_sha256)
+    catalog.install(identity, *requested_size, replacement.tobytes())
+    return catalog.path(identity)
+
+
+def replacement_image(original, requested_size, rendered, approved_sha256=None):
     image_input = rendered
     if approved_sha256 is not None:
         png = rendered.read_bytes()
@@ -333,8 +368,7 @@ def import_replacement(directory, rendered, catalog, approved_sha256=None, appro
     # scale it separately so transparent texels never become opaque by inference.
     alpha = original.getchannel('A').resize(requested_size, Image.Resampling.NEAREST)
     replacement.putalpha(alpha)
-    catalog.install(identity, *requested_size, replacement.tobytes())
-    return catalog.path(identity)
+    return replacement
 
 
 def main():
@@ -348,6 +382,8 @@ def main():
         runner.add_argument('--variant', choices=['F', 'Q'], default='F')
         runner.add_argument('--steps', type=int, default=30)
         runner.add_argument('--seed', type=int, default=1234)
+        runner.add_argument('--min-size', type=int, default=DEFAULT_MIN_SIZE,
+                            help='Minimum internal image side in pixels, default 1024')
     install = subcommands.add_parser('import', help='Import a reviewed PNG into the local catalog')
     for option in ('job', 'png', 'catalog'):
         install.add_argument('--' + option, required=True, type=Path)
@@ -360,10 +396,10 @@ def main():
     args = parser.parse_args()
     if args.action == 'run':
         print(run_supir(args.job.resolve(), args.checkout.resolve(), args.python.resolve(),
-                        args.result.resolve(), args.variant, args.steps, args.seed))
+                        args.result.resolve(), args.variant, args.steps, args.seed, args.min_size))
     elif args.action == 'batch-run':
         records = run_batch(args.jobs.resolve(), args.checkout.resolve(), args.python.resolve(),
-                            args.result.resolve(), args.variant, args.steps, args.seed)
+                            args.result.resolve(), args.variant, args.steps, args.seed, args.min_size)
         print(json.dumps(records, indent=2))
         if any(record['status'] == 'failed' for record in records):
             raise SystemExit(1)

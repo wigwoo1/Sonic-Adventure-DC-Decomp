@@ -64,6 +64,21 @@ track inside the DirectX preview. Pillow is required for this option. The
 preview uses the Windows Segoe UI font by default. Use --subtitle-font
 with a local font file if the text needs a different glyph set.
 
+If you already have a plain WebVTT caption file, convert it to the same
+JSON track format. Choose a new output filename on a local NTFS volume.
+
+```powershell
+python -B outputs/sonic-adventure/jp_port_tools/import_webvtt_track.py --input captions.vtt --output captions.json --language en
+```
+
+Use plain UTF-8 captions with up to two lines per cue. The importer
+preserves gaps and accepts adjacent cues. It rejects overlaps, inline
+markup, cue settings and cues that fall between consecutive 60 Hz ticks.
+Each time maps to the first tick at or after the given millisecond, and
+the end tick is excluded. The source file and any existing output stay
+intact. Verification uses authored captions and is recorded in
+analysis/host_display_preview_webvtt_verification.json.
+
 Save the track as UTF-8, for example:
 
 {

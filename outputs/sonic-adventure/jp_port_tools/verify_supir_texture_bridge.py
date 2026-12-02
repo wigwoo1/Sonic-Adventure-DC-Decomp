@@ -82,7 +82,45 @@ def verify_review(jobs, results, output, first, second, third):
                 approved_alpha_preserved=True, identical_catalog_entries_reused=True)
 
 
-def verify_batch(output):
+def verify_panel(jobs, results, output):
+    import ctypes as C
+    import tkinter as tk
+    from host_supir_review_panel import ReviewPanel
+    from verify_host_display_panel import capture
+
+    C.WinDLL('user32').SetProcessDPIAware()
+    source = output / 'panel-input.json'
+    source.write_text(json.dumps(bridge.review_candidates(jobs, results)), encoding='utf-8')
+    source_hash = bridge.sha(source)
+    saved = output / 'panel-review.json'
+    window = tk.Tk()
+    window.geometry('+24+24')
+    try:
+        panel = ReviewPanel(window, bridge.read_review(source), jobs, results, saved)
+        window.update()
+        assert panel.status.get().startswith('2 × 2 → 4 × 4')
+        approved = panel.current['identity']
+        panel.decisions['approved'].invoke()
+        image = output / 'review-panel.png'
+        capture(window, image)
+        assert image.is_file()
+        panel.next.invoke()
+        panel.decisions['rejected'].invoke()
+        panel.save_button.invoke()
+        assert panel.save_button.instate(['disabled'])
+        assert bridge.sha(source) == source_hash
+        review = bridge.read_review(saved)
+        assert [entry['decision'] for entry in review['entries']] == ['approved', 'rejected', 'pending']
+    finally:
+        window.destroy()
+    installed = bridge.install_reviewed_batch(jobs, results, saved, TextureCatalog(output / 'panel-catalog'))
+    assert len(installed) == 1 and installed[0]['identity'] == approved
+    return dict(only_approved_installed=True, input_review_preserved=True,
+                panel_sha256=bridge.sha(Path(__file__).with_name('host_supir_review_panel.py')),
+                screenshot_sha256=bridge.sha(image))
+
+
+def verify_batch(output, review_panel=False):
     jobs, checkout, results = (output / name for name in ('batch-jobs', 'fixture-checkout', 'batch-results'))
     jobs.mkdir()
     checkout.mkdir()
@@ -97,6 +135,8 @@ def verify_batch(output):
         'input_dir = Path(args[args.index("--img_dir") + 1])\n'
         'save_dir = Path(args[args.index("--save_dir") + 1])\n'
         'factor = int(args[args.index("--upscale") + 1])\n'
+        'min_size = int(args[args.index("--min_size") + 1])\n'
+        'assert min_size in (256, 1024)\n'
         'with Image.open(input_dir / "texture.png") as image:\n'
         '    assert image.mode == "RGB"\n'
         '    if image.getpixel((0, 0))[1] and not Path("allow-green").exists():\n'
@@ -133,7 +173,23 @@ def verify_batch(output):
         assert attempt_log.is_file()
         assert all(r['status'] == 'reused' for r in bridge.run_batch(jobs, checkout, python, results))
         assert all(r['status'] == 'failed' for r in bridge.run_batch(jobs, checkout, python, results, steps=31))
+        legacy = results / first.sha256 / 'run.json'
+        receipt = json.loads(legacy.read_bytes())
+        assert receipt.pop('min_size') == 1024
+        legacy.write_text(json.dumps(receipt), encoding='utf-8')
+        assert all(r['status'] == 'reused' for r in bridge.run_batch(jobs, checkout, python, results))
+        assert all(r['status'] == 'failed' for r in bridge.run_batch(jobs, checkout, python, results, min_size=256))
+        small_results = output / 'smaller-working-size'
+        small = bridge.run_batch(jobs, checkout, python, small_results, min_size=256)
+        assert all(r['status'] == 'generated' for r in small)
+        assert all(json.loads((small_results / r['identity'] / 'run.json').read_bytes())['min_size'] == 256
+                   for r in small)
+        assert all(r['status'] == 'reused'
+                   for r in bridge.run_batch(jobs, checkout, python, small_results, min_size=256))
+        assert all(r['status'] == 'failed' for r in bridge.run_batch(jobs, checkout, python, small_results))
         review_proof = verify_review(jobs, results, output, first, second, third)
+        if review_panel:
+            review_proof['panel'] = verify_panel(jobs, results, output)
 
         damaged = Path(retry[1]['output'])
         Image.new('RGB', (4, 4), (1, 2, 3)).save(damaged)
@@ -158,10 +214,13 @@ def verify_batch(output):
                 completed_output_preserved=True, settings_mismatch_rejected=True,
                 damaged_output_rejected=True, conflicting_source_rejected=True,
                 original_jobs_sha256_unchanged=True, genuine_supir_inference=False,
+                smaller_working_size_is_forwarded_and_recorded=True,
+                previous_default_receipts_reuse_verified=True,
+                working_size_change_prevents_reuse=True,
                 catalog_review=review_proof)
 
 
-def verify(workspace, build, supir_reference, output):
+def verify(workspace, build, supir_reference, output, review_panel=False):
     output.mkdir()
     native_jobs = output / 'native-texture-jobs'
     native_jobs.mkdir()
@@ -250,7 +309,7 @@ def verify(workspace, build, supir_reference, output):
                   gpu_catalog_report_sha256=bridge.sha(output / 'native-render-proof/verification.json'),
                   bridge_sha256=bridge.sha(Path(bridge.__file__)),
                   verifier_sha256=bridge.sha(Path(__file__).resolve()),
-                  resumable_batch=verify_batch(output))
+                  resumable_batch=verify_batch(output, review_panel))
     evidence = json.dumps(result, indent=2)
     (output / 'verification.json').write_text(evidence + '\n', encoding='utf-8')
     print(evidence)
@@ -260,5 +319,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('workspace', 'build', 'supir_reference', 'output'):
         parser.add_argument('--' + name.replace('_', '-'), type=Path, required=True)
+    parser.add_argument('--review-panel', action='store_true')
     args = parser.parse_args()
-    verify(args.workspace.resolve(), args.build.resolve(), args.supir_reference.resolve(), args.output.resolve())
+    verify(args.workspace.resolve(), args.build.resolve(), args.supir_reference.resolve(), args.output.resolve(),
+           args.review_panel)

@@ -1,7 +1,9 @@
 """Open a local VMU card in the widget and export selected files after return."""
 
 import argparse
+from contextlib import ExitStack
 import ctypes as C
+from ctypes import wintypes as W
 import hashlib
 import json
 import os
@@ -19,6 +21,35 @@ DRIVE_A1, BLOCK_BYTES, CARD_BLOCKS = 0, 512, 256
 SDK_WORK_BYTES = 8 * 7712
 WRITE, AUDIO, WIDGET = 1, 2, 8
 WINDOW, READY, MOUNT_FAILED, READ_READY, READ_FAILED = 1, 4, 5, 9, 10
+JP_VMU_BUSY = 7
+EXPORT_RETRY_DELAYS = (0.02, 0.05, 0.1, 0.2, 0)
+
+
+class VmuCardBusy(RuntimeError):
+    def __init__(self):
+        super().__init__('This VMU card is already in use. Close its active widget or handoff and try again.')
+
+
+class HandoffLock:
+    """Keep another round trip out while the host and widget exchange the native card lock."""
+
+    def __init__(self, directory):
+        kernel = C.WinDLL('kernel32', use_last_error=True)
+        create = bind(kernel, 'CreateFileW', W.HANDLE, W.LPCWSTR, W.DWORD, W.DWORD,
+                      P, W.DWORD, W.DWORD, W.HANDLE)
+        self.close_handle = bind(kernel, 'CloseHandle', W.BOOL, W.HANDLE)
+        lock = directory / 'VMU_A1.VMU.handoff.lock'
+        # GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_ATTRIBUTE_HIDDEN.
+        self.handle = create(str(lock), 0xc0000000, 0, None, 4, 2, None)
+        if self.handle == P(-1).value:
+            error = C.get_last_error()
+            if error == 32:  # ERROR_SHARING_VIOLATION
+                raise VmuCardBusy()
+            raise C.WinError(error)
+
+    def close(self):
+        if not self.close_handle(self.handle):
+            raise C.WinError(C.get_last_error())
 
 
 class HandoffInfo(C.Structure):
@@ -60,7 +91,10 @@ class CardSession:
             if create:
                 create_card = bind(self.lib, 'jp_vmu_store_create', I, U)
                 self.checked(create_card(DRIVE_A1), 'Creating a fresh A1 card')
-            self.checked(self.open_card(DRIVE_A1), 'Opening the A1 card')
+            code = self.open_card(DRIVE_A1)
+            if code == JP_VMU_BUSY:
+                raise VmuCardBusy()
+            self.checked(code, 'Opening the A1 card')
             self.checked(self.start_sdk(15, 1, self.work, None), 'Starting the VMU filesystem')
         except BaseException:
             self.shutdown()
@@ -96,8 +130,17 @@ def write_return(output, payloads, metadata):
                                 sha256=hashlib.sha256(payload).hexdigest()))
         report = dict(metadata, files=results)
         (stage / 'return.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
-        # On Windows rename requires the destination not to exist.
-        os.rename(stage, output)
+        # Windows rename does not replace an existing destination.
+        for delay in EXPORT_RETRY_DELAYS:
+            try:
+                os.rename(stage, output)
+                break
+            except PermissionError as error:
+                if (not delay or getattr(error, 'winerror', None) not in (5, 32) or
+                        output.exists()):
+                    raise
+                # A short-lived handle on a staged file can prevent a directory rename.
+                time.sleep(delay)
     return report
 
 
@@ -124,6 +167,7 @@ class VmuRoundTrip:
         self.output = output
         self.flags = WRITE | WIDGET | (AUDIO if sound else 0)
         self.session = None
+        self.lock = None
         self.result = None
         self.returns = []
         self.next_suffix = 2
@@ -159,13 +203,16 @@ class VmuRoundTrip:
     def start(self):
         if self.active:
             return
-        self.current_output = self._choose_output()
-        self.announced = False
-        self.destination = None
-        self.payloads = []
-        session = CardSession(self.dll)
-        session.mount(self.card_dir)
-        try:
+        with ExitStack() as rollback:
+            lock = HandoffLock(self.card_dir)
+            rollback.callback(lock.close)
+            self.current_output = self._choose_output()
+            self.announced = False
+            self.destination = None
+            self.payloads = []
+            session = CardSession(self.dll)
+            session.mount(self.card_dir)
+            rollback.callback(session.close)
             requests = [(name, session.size(DRIVE_A1, name.encode('ascii'))) for name in self.names]
             for name, blocks in requests:
                 if not 0 < blocks <= CARD_BLOCKS:
@@ -174,52 +221,71 @@ class VmuRoundTrip:
             self.before = hashlib.sha256(self.card.read_bytes()).hexdigest()
             session.checked(session.start_window(str(self.window), self.flags),
                             'Starting the writable VMU widget')
-        except BaseException:
-            session.close()
-            raise
-        self.session = session
+            self.session, self.lock = session, lock
+            rollback.pop_all()
+
+    def start_from_preview(self):
+        try:
+            self.start()
+        except VmuCardBusy as error:
+            print(error, file=sys.stderr, flush=True)
 
     def _close(self):
-        self.session.close()
-        self.session = None
+        session, self.session = self.session, None
+        if session is not None:
+            session.close()
+
+    def _unlock(self):
+        lock, self.lock = self.lock, None
+        if lock is not None:
+            lock.close()
 
     def _queue_next_read(self):
         request = next(self.requests, None)
         if request is None:
             after = hashlib.sha256(self.card.read_bytes()).hexdigest()
-            self._close()
-            self.result = write_return(self.current_output, self.payloads, dict(
-                card_changed=self.before != after, initial_card_sha256=self.before,
-                returned_card_sha256=after))
-            self.returns.append(dict(output=self.current_output.name, report=self.result))
+            try:
+                self._close()
+                self.result = write_return(self.current_output, self.payloads, dict(
+                    card_changed=self.before != after, initial_card_sha256=self.before,
+                    returned_card_sha256=after))
+                self.returns.append(dict(output=self.current_output.name, report=self.result))
+            finally:
+                self._unlock()
             return
         self.name, blocks = request
         self.destination = C.create_string_buffer(blocks * BLOCK_BYTES)
         code = self.session.readback(self.name.encode('ascii'), self.destination, blocks)
         if code:
-            self._close()
             raise RuntimeError(f'Queueing {self.name} for readback failed ({code}).')
         self.read_deadline = time.monotonic() + 10
 
     def pump(self):
         if not self.active:
             return
+        try:
+            self._pump()
+        except BaseException:
+            try:
+                self._close()
+            finally:
+                self._unlock()
+            raise
+
+    def _pump(self):
         state = self.session.state()
         if self.destination is not None:
             if state.phase == READ_READY:
                 self.payloads.append((self.name, self.destination.raw))
                 self._queue_next_read()
             elif state.phase == READ_FAILED:
-                self._close()
                 raise RuntimeError(f'VMU readback failed for {self.name} ({state.filesystem_status}).')
             elif time.monotonic() >= self.read_deadline:
                 raise RuntimeError(f'VMU readback timed out for {self.name}.')
         elif state.phase in (READY, MOUNT_FAILED):
             if state.launch_error or state.child_exit:
-                self._close()
                 raise RuntimeError(f'Widget launch or execution failed ({state.launch_error}, {state.child_exit}).')
             if state.phase == MOUNT_FAILED:
-                self._close()
                 raise RuntimeError(f'VMU remount failed ({state.storage_status}, {state.filesystem_status}).')
             self._queue_next_read()
         elif state.phase == WINDOW and not self.announced:

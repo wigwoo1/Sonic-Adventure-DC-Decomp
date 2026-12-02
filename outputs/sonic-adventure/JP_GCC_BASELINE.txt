@@ -20,6 +20,18 @@ manifest parser. The original 247 original/rebuilt image pairs and tracked
 source files were checked before and after the build and remain unchanged.
 See analysis/jp_gcc_baseline_v2_verification.json and jp_gcc_build_manifest.txt.
 
+To recheck both existing worktrees without rebuilding, run the following
+from the workspace root inside the sa-dc-source-review WSL distribution
+under the account that owns the worktrees. Choose a new output filename.
+
+python3 -B outputs/sonic-adventure/jp_port_tools/audit_jp_baseline.py --workspace . --matching /root/sa-source-review --gcc /root/sa-native-integration --output work/sonic-adventure/jp-baseline-audit-local.json
+
+The audit checks tracked source files in both worktrees, both copies of
+each matching image, every unique GCC manifest file and all linked ELF
+headers. It checks the recorded build log and toolchain receipt. The
+output is a summary with hashes and counts. See
+analysis/jp_baseline_readonly_audit_verification.json.
+
 This is a Dreamcast SH-4 build, not x86 or ARM. No Dreamcast runtime test or
 native PC gameplay test was performed. The GCC build's 60 FPS/16:9 code is not
 evidence that every requested mode or 120/240 FPS already works. Complete images

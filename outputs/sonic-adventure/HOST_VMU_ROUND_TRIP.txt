@@ -36,18 +36,32 @@ audio. The output directory must be new. It appears after all requested
 files have been read successfully. It contains one binary per requested
 file and return.json, which records the VMU names, hashes and whether the
 card's bytes changed. The tool leaves the card and output separate.
+If Windows briefly blocks the final folder move, the host retries the
+move after short delays. An occupied return folder is never replaced.
+
+The CLI and display preview allow one round trip per card folder at a
+time. A second request reports that the card is already in use. Finish
+or close the first widget, then try again. Windows releases ownership
+when the host closes its handle. The empty hidden handoff lock file can
+stay in the card folder between visits.
 
 Verification
 
 The test uses both commands with the authored SAVE-LAMP program and a
 companion file. It compares every returned byte after normal close and F8.
 It also checks that over-capacity and partial-block installs leave no output
-and that existing card and return directories are protected.
+and that existing card and return directories are protected. A second
+host is refused during both the window-close and F8 cases, and host
+ownership is available again after both files are imported.
 
 $seeder = 'work/sonic-adventure/libevmu-win-held-input-v1/host_vmu_guest_save_probe.exe'
 python -B outputs/sonic-adventure/jp_port_tools/verify_host_vmu_round_trip.py --dll $sdkDll --window $widget --seeder $seeder --output 'work/sonic-adventure/vmu-round-trip-cli-local'
 
 Evidence is in analysis/host_vmu_round_trip_cli_verification.json and
-analysis/host_vmu_prepare_card_verification.json.
+analysis/host_vmu_prepare_card_verification.json. Concurrent handoff and
+release evidence is in analysis/host_vmu_exclusive_handoff_verification.json.
+The export retry test holds a real Windows directory handle open to
+reproduce the move failure, then releases it. See
+analysis/host_vmu_export_retry_verification.json.
 Retail VMU compatibility and Chao Garden integration remain unverified.
 Whole-project completion remains approximately 10%.
