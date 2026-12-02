@@ -1,0 +1,13 @@
+# Windows MinGW build overlay. The upstream source remains unchanged.
+function(add_host_vmu_windows_probe)
+    add_executable(host_vmu_windows_probe "${HOST_VMU_PROBE_SOURCE}")
+    set_target_properties(host_vmu_windows_probe PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON)
+    target_link_libraries(host_vmu_windows_probe PRIVATE libLibElysianVMU)
+    foreach(target libGimbal libLibElysianVMU ElysianVmuTests host_vmu_windows_probe)
+        if(TARGET ${target})
+            target_compile_options(${target} PRIVATE -include "${HOST_VMU_WINDOWS_COMPAT_HEADER}")
+        endif()
+    endforeach()
+endfunction()
+
+cmake_language(DEFER CALL add_host_vmu_windows_probe)

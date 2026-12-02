@@ -1,0 +1,45 @@
+Native Windows VMU core verification
+
+The pinned libevmu core now builds as a native x64 Windows executable with
+LLVM-MinGW. The host compatibility header loads the Windows declarations
+first and removes IN, OUT, and ERROR before libgimbal expands its property
+and result macros. MinGW's sys/types.h supplies ssize_t. The build overlay
+leaves the pinned upstream source and submodules untouched.
+
+Both authored guest cases and all 116 upstream tests in five suites passed.
+The guest program checked VMU arithmetic, wraparound, RAM writes and the
+program counter. The upstream tests still report a dataChanged property
+diagnostic and 18,032 bytes in 90 allocations at process exit. This build
+does not include the Linux lifecycle changes. Repeat-session shutdown,
+shared-card handoff and the desktop widget remain unverified.
+
+Use the pinned checkout and submodules from HOST_VMU_CORE_PROBE.txt, plus
+CMake, Ninja and the LLVM-MinGW 20261117 UCRT x64 toolchain. In PowerShell,
+set $toolBin to the extracted toolchain's bin directory, $cmake and $ninja
+to the respective executable paths, then run from the workspace root.
+
+$root = ((Get-Location).Path).Replace('\','/')
+$toolBin = $toolBin.Replace('\','/')
+$project = "$root/outputs/sonic-adventure"
+$build = "$root/work/sonic-adventure/libevmu-windows-local"
+& $cmake -S "$root/work/sonic-adventure/libevmu-local" -B $build -G Ninja `
+    "-DCMAKE_MAKE_PROGRAM=$ninja" `
+    "-DCMAKE_C_COMPILER=$toolBin/x86_64-w64-mingw32-clang.exe" `
+    "-DCMAKE_CXX_COMPILER=$toolBin/x86_64-w64-mingw32-clang++.exe" `
+    "-DCMAKE_RC_COMPILER=$toolBin/x86_64-w64-mingw32-windres.exe" `
+    -DCMAKE_BUILD_TYPE=Release -DEVMU_ENABLE_TESTS=ON `
+    "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=$project/jp_port_tools/host_vmu_core_windows.cmake.txt" `
+    "-DHOST_VMU_WINDOWS_COMPAT_HEADER=$project/native/host_vmu_windows_compat.h" `
+    "-DHOST_VMU_PROBE_SOURCE=$project/native/host_vmu_core_probe.c"
+& $cmake --build $build --target host_vmu_windows_probe ElysianVmuTests
+$env:Path = "$toolBin;$env:Path"
+& "$build/host_vmu_windows_probe.exe"
+& "$build/test/ElysianVmuTests.exe"
+
+Test results, pinned revisions and SHA-256 hashes are in
+analysis/host_vmu_windows_core_verification.json. The dependency checkout,
+test executables and toolchain stay local. The tests used no retail inputs.
+Overall project completion remains approximately 10%.
+
+LLVM-MinGW toolchain release
+https://github.com/mstorsjo/llvm-mingw/releases/tag/20261117
