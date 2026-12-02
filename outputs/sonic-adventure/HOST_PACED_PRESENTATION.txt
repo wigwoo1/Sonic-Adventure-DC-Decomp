@@ -1,0 +1,24 @@
+Windows paced renderer diagnostic
+
+The Windows clock now drives the existing authored direct-swapchain renderer
+in a diagnostic. The diagnostic submits an original moving triangle once per
+presentation batch and advances a separate 60 Hz simulation counter. It counts
+successes from the renderer's DXGI Present path and compares that count with
+the swapchain wrapper's counter. Overdue presentation intervals are coalesced.
+
+The three approximately one-second samples completed 60, 120 and 240 Presents
+respectively. Each sample advanced the simulation exactly 60 steps. The original
+triangle uses vertex colors, and the test checks there are no texture uploads or
+shader texture bindings. A separate, untimed GPU backbuffer capture verifies a
+colored pixel against the dark background. The machine's physical display scanout,
+gameplay speed, and performance with game content remain unverified.
+
+From the workspace root in PowerShell, substitute the location of clang.exe,
+then run against the preserved direct-window v2 build with a fresh output path.
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_paced_presentation.py --workspace . --baseline work/sonic-adventure/jp-native-direct-window-v2 --compiler $clang --output work/sonic-adventure/jp-native-paced-presentation-rerun
+
+The test writes verification.json and paced-presentation-backbuffer.png to the
+output folder. It runs with synthetic geometry and no retail game files. The
+record from the qualified run is analysis/host_paced_presentation_verification.json.
+Whole-project completion remains approximately 10%.
