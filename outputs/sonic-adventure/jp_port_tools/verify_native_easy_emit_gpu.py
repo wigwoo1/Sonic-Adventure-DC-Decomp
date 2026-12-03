@@ -1,0 +1,71 @@
+"""Present original Easy packet output using synthetic, untextured geometry."""
+import ctypes as C,hashlib,json,math,struct,time
+from verify_native_audio import bind
+from verify_native_easy_emit import Point,Projection,clip
+from verify_native_model_preflight import Mesh
+from native_gpu_test_support import Failure
+from native_present_test_support import Info
+from verify_native_gpu import png
+I=C.c_int32;U=C.c_uint32;P=C.c_void_p;S=C.c_size_t;F=C.c_float
+def verify_in_game(b,f,present,window,d,check):
+    gpu=C.CDLL(b['GPU_DLL']);current=P.in_dll(f,'_nj_current_ctx_');saved=current.value
+    context=(U*4)();check(bind(f,'jp_queue_get_context',I,U,P)(0,context)==0,'Easy GPU context snapshot')
+    observations=[];groups=[]
+    emit=bind(f,'jp_easy_emit_mesh',I,P,S,S,P,S,I,I,P,P,S,P)
+    try:
+        bind(f,'njFogDisable',None)();bind(f,'njSetBackColor',None,U,U,U)(0xff000000,0xff000000,0xff000000)
+        # Synthetic disjoint geometry uses ALWAYS depth. The presentation path
+        # clears reverse-depth to zero; LESS would reject every positive q.
+        context_words=(U*4)(0x8000000a,0xe0800000,0x20800000,0)
+        check(bind(f,'jp_queue_set_context',I,U,P)(0,context_words)==0 and bind(f,'jp_queue_select_context',I,U)(0)==0,'Easy GPU selects owned native context')
+        direct=[(100,100,.5,1),(100,300,.5,1),(300,100,.5,1)]
+        clipped=[(320,320,2,1),(320,100,.5,1),(540,320,.5,1)]
+        for name,coords,near,color in [('direct',direct,0,(1,1,0,0)),('near',clipped,1,(1,0,1,0))]:
+            pts=(Point*3)(*(Point(*p) for p in coords));indices=(C.c_int16*3)(0,1,2);mesh=Mesh(0,1,indices)
+            packets=C.create_string_buffer(128);written=S();projection=Projection(1,1,0,0)
+            check(emit(C.byref(mesh),3,0,pts,3,0,near,C.byref(projection),packets,128,C.byref(written))==0,'Easy original GPU packet emission '+name)
+            check(bind(f,'jp_queue_reserve',I,U,U)(0,1+written.value//32)==0,'Easy GPU reserves complete packet bound '+name)
+            bind(f,'njGetkmPointer',None)();bind(f,'njSetkmColorMode',None,U)(0x00080022)
+            colors=(F*4)(*color);start=bind(f,'njStartVertexNonTexOpaqueIntens',P,P)(colors)
+            check(bool(start),'Easy GPU opens retained intensity header '+name)
+            C.memmove(start,packets,written.value);bind(f,'njEndVertex',None,P)(start+written.value);bind(f,'njSetkmPointer',None)()
+            check(bind(f,'jp_queue_status',I)()==0,'Easy GPU queue healthy '+name)
+            if near:
+                view=[(x/r,y/r,1/r,a,0,0) for x,y,r,a in coords];expect=clip(view)
+            else:expect=[(x,y,r,a,0,0) for x,y,r,a in coords]
+            groups.append((expect,(255,0,0) if not near else (0,255,0)))
+            observations.append(dict(case=name,vertices=written.value//32,packet_sha256=hashlib.sha256(packets.raw[:written.value]).hexdigest()))
+        check(bind(present,'kmRender',U)()==0,'Easy GPU synthetic frame submitted')
+        deadline=time.perf_counter()+10
+        while True:
+            rc=bind(present,'jp_present_poll',I)()
+            if rc==0:break
+            assert rc==12 and time.perf_counter()<deadline;time.sleep(.001)
+        info=Info();check(bind(present,'jp_present_snapshot',I,P)(C.byref(info))==0 and info.ready,'Easy GPU frame ready')
+        failure=Failure();pixels=C.create_string_buffer(640*480*4)
+        check(bind(gpu,'jp_window_copy_job',I,P,C.c_uint64,P)(window,info.job,C.byref(failure))==0,'Easy GPU job copied before flip')
+        check(bind(gpu,'jp_window_readback',I,P,P,S,P)(window,pixels,len(pixels),C.byref(failure))==0,'Easy GPU readback')
+        raw=pixels.raw;compared=lit=mismatches=0
+        def triangle(vertices,x,y):
+            values=[];edge=False
+            for i in range(3):
+                a=vertices[i];b=vertices[(i+1)%3];cross=(b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0]);values.append(cross)
+                distance=abs(cross)/math.hypot(b[0]-a[0],b[1]-a[1]);edge |= distance<.75
+            return all(v>=0 for v in values) or all(v<=0 for v in values),edge
+        for y in range(480):
+            for x in range(640):
+                want=(0,0,0);edge=False
+                for vertices,color in groups:
+                    for j in range(len(vertices)-2):
+                        inside,close=triangle(vertices[j:j+3],x+.5,y+.5);edge |= close
+                        if inside:want=color
+                if edge:continue
+                got=raw[(y*640+x)*4:(y*640+x)*4+3];compared+=1;lit+=any(got)
+                mismatches+=max(abs(a-b) for a,b in zip(got,want))>1
+        png(d/'easy-native-packet-gpu.png',640,480,raw)
+        (d/'easy_emit_gpu.json').write_text(json.dumps(dict(observations=observations,pixels_compared=compared,colored_pixels=lit,mismatched_pixels=mismatches,pixel_sha256=hashlib.sha256(raw).hexdigest(),synthetic_only=True,actor_shadows_verified=False),indent=2)+'\n')
+        check(compared>290000 and lit>20000 and mismatches==0,'Easy GPU pixels match independent clipped geometry')
+        check(bind(present,'kmFlipFrameBuffer',U)()==0,'Easy GPU frame presented');bind(present,'kmResetPointer',None)()
+    finally:
+        bind(f,'jp_queue_set_context',I,U,P)(0,context);current.value=saved
+        bind(f,'njGetkmPointer',None)();bind(f,'njFogEnable',None)();bind(f,'njSetBackColor',None,U,U,U)(0,0,0)

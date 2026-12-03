@@ -563,3 +563,51 @@ analysis/jp_native_collision_records_verification.json. Estimate 10%; goal activ
 Next: original actor create/step with genuine shadow rendering dependency.
 Collision response, allocator exhaustion, other kinds, full actor update and
 production gameplay remain unfinished. Continue Sol High for this integration.
+
+Easy shadow renderer frontier: shadow_draw_at uses original Ninja Easy calls.
+Current frame owns no njEasyDrawObject/Model or shadow_object. Qualified Simple
+rendering exists separately but is not equivalent by assumption. Original
+shadow geometry is generated privately in build/gen/1st_read/d_8c1b5a18.c:
+the declarations dat_8c1c3308 through shadow_object precede dat_8c1c3414.
+No retail data copied into public files. Original njModelE.c uses SQ_BASE
+0xe0000000, packet cursors and 32-bit address arithmetic that require genuine
+host adaptation and bounded packet submission before any runtime execution.
+Two focused compile-inventory approaches stopped: v1 has pointer width
+diagnostics; v2 disables only pointer-cast diagnostics for inventory and still
+stops on matching-code self-assignment x=x and unused label alpha_setup. Neither
+attempt linked or executed. Stop further attempts at Sol High under the user's
+two-attempt rule; switch to GPT-6.1 Sol Very High and resume from these results.
+Next: treat those two warnings as matching artifacts for inventory, identify
+missing Easy routines, then adapt pointer widths/store-queue submission with
+checked native ranges. Do not execute a warning-suppressed original object.
+Preserve both attempts and hashes. Evidence:
+analysis/jp_native_easy_renderer_compile_audit.json and
+analysis/jp_native_easy_renderer_inventory_handoff.json. Estimate 10%; goal active.
+
+Easy packet foundation now adapted and verified on the higher effort model.
+Twelve original direct/near triangle, quad and strip writers plus two original
+clipping helpers retain their own Easy intensity/UV semantics. Native address
+arithmetic uses uintptr_t; unused matching-only pointer casts are explicit.
+No SH-4 store-queue addresses are used by this entry. A bounded API validates
+point/index/UV spans, strip counts, finite inputs, overlap and conservative
+output capacity before entering the original writers. The temporary vertex
+owner, packet cursor and clipping projection are restored after each call.
+Typed scalar rewriting retains existing software RZ arithmetic; all fourteen
+LLVM producer functions have zero native FP operations. Authored finite input
+validation is audited separately (Clang optimizes its bit test to fcmp).
+Packet verification passes 511 checks over 34 geometry cases plus eleven
+invalid-input cases. It checks an independent view-space clipping oracle,
+UVs/intensity, markers, counters, immutable inputs and output guards/tails.
+Synthetic original packet output also renders through the retained queue and
+native GPU. Two untextured shapes match 298257 sampled pixel locations with
+zero mismatches. Screenshot stays local in runtime-v2/easy-native-packet-gpu.png.
+The first GPU fixture had LESS depth against reverse-depth clear zero; changing
+the fixture to ALWAYS depth fixes visibility without changing renderer code.
+Full initialized-game regression: 3394 checks. Historical attempts retained.
+Coherent baseline: work/sonic-adventure/jp-native-easy-emit-v3; next links must
+use easy_emit_build.command. Evidence: analysis/jp_native_easy_emit_verification.json.
+Still required: Easy projection/lighting assembly port, bounded full model and
+material entry, canonical shadow asset provenance, actor create/step integration,
+textured GPU cases and original SH-4 comparison. Simple was not substituted.
+Estimate 10%; goal active. Continue Sol Extra High for the remaining Easy model
+pipeline and shadow integration, then reassess lower effort after verification.
