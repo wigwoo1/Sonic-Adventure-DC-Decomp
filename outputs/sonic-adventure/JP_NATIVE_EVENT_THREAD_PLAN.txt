@@ -356,3 +356,11 @@ play_time_count advances once per rendered fixture step; heap/surfaces and
 clock globals restore afterward. Combined runtime: 2087 checks. This does not
 qualify full dispatcher timing or variable-FPS gameplay.
 Evidence: analysis/jp_native_event_timed_runtime_verification.json. Estimate 10%.
+
+Original choice threads now link with the original font translation unit,
+without duplicate font storage or replacement callbacks. Shared-pad fixtures
+verify selecting option 2, clamping at last/first options, A/C confirmation,
+result retention and owner-driven destruction. Heap and surfaces restore.
+Combined runtime: 2527 checks. Event-message parent integration, line-array
+choice API and cancellation remain untested; full cutscenes remain incomplete.
+Evidence: analysis/jp_native_event_choices_runtime_verification.json. Estimate 10%.
