@@ -1,0 +1,39 @@
+{
+  "status": "height_query_requires_native_sh4_translation",
+  "original_source_sha256": {
+    "src/collision/mesh.src": "97e08846eb761db9bf41238dc646598f470b7699fb0d6fd1c8b4f16577d65fba",
+    "src/collision/mesh.h": "9c16c240651481066591d2d34b998cd5165ce9527f99c482bb30c1c3f1e0155e",
+    "src/collision/world.c": "c6bbf6e03be87ab581752c63ea04faa2fa3a0248a0d19d555580167f3a8055fa",
+    "src/collision/polygon.c": "fb2ccf4bd3c75c2fa9924deb989aab96fa70519569ef5996768b6f710c3e0272"
+  },
+  "height_query": {
+    "source": "src/collision/mesh.src",
+    "entry": "_polygon_find_heights",
+    "helper": "_mesh_test_heights",
+    "native_c_implementation_found": false,
+    "requirements": [
+      "Reuse collision_mesh_list ownership; preserve first matching object lookup.",
+      "Clear both found flags; absent mesh must retain level values.",
+      "With matching mesh initialize query y minus/plus 220 levels.",
+      "Preserve strict triangle interior, projected area threshold and nearest above/below rules.",
+      "Preserve mesh flags, normal, angle conversion and z window selection.",
+      "Verify against original assembly before claiming native behavior."
+    ]
+  },
+  "world_list_near": {
+    "source": "src/collision/world.c",
+    "required_state": [
+      "world_near_added/count",
+      "world_near_land/count",
+      "world_land",
+      "world_land_enabled",
+      "world_objects/count"
+    ],
+    "requirements": [
+      "Reuse original state ownership when connecting world collection.",
+      "Do not substitute polygon_find_model_heights for the mesh height query; semantics differ."
+    ]
+  },
+  "runtime_verified": false,
+  "overall_completion_percent": 10
+}

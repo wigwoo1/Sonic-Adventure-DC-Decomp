@@ -46,6 +46,7 @@ def main():
     ap.add_argument('--choice-parent',action='store_true')
     ap.add_argument('--bitmap-cancel',action='store_true')
     ap.add_argument('--event-queues',action='store_true')
+    ap.add_argument('--mesh-heights',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -421,6 +422,12 @@ def main():
         if a.event_queues:
             from verify_native_event_queues import verify_in_game
             verify_in_game(f,d,check)
+        if a.mesh_heights:
+            probe=bind(f,'jp_test_mesh_heights',I)
+            count=bind(f,'jp_test_mesh_heights_checks',I)
+            for i in range(3):
+                check(probe()==0,'native mesh height semantic fixture '+str(i))
+                check(count()==17,'native mesh height fixture completes all cases '+str(i))
         if a.bitmap_cancel:
             from verify_native_bitmap_cancel_runtime import verify_in_game
             verify_in_game(f,d,check)
