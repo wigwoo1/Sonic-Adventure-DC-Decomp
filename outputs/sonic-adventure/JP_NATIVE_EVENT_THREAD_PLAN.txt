@@ -707,3 +707,33 @@ actor create/step remain open. Later model/transport failure may leave earlier
 batches recorded; caller retirement is still required. Registry lifetimes stay
 trusted and single-threaded. Estimate 10%; goal active; continue Sol High for
 the original shadow asset/texture and actor dependency integration.
+
+Original shadow_draw_at now links its real generated Japanese shadow model and
+regular texture through the checked Easy object/model owner. The data fragment
+stays private and byte-identical. Native points, normals, materials, indices,
+UVs, bounds and object transform were compared with the original 1ST_READ.BIN.
+Original texture_set_regular now shares the existing regular manager slot table
+by replacing that owner's object. Native wrapper rejects bad/null/nonfinite
+arguments, missing textures and insufficient outer matrix space before drawing.
+Original frame_step skip, ignored Y rotation and double scale are retained.
+The original scalar multiply uses RZ; its LLVM has no native FP operations.
+Authored wrapper has four compiler-produced nonfinite classification compares,
+but no native FP arithmetic/conversions. Only generated asset missing-braces
+style diagnostics are disabled; data bytes are not rewritten.
+Private baseline: work/sonic-adventure/jp-native-shadow-v3; next links use
+shadow_build.command (regular-manager object now replaced in that recipe).
+Full initialized-game regression: 3704 checks. GPU renders two actual textured
+translucent shadow triangles using the local regular texture. Packet positions
+retain the analytical double-scale rectangle, UVs retain original values, and
+current matrix state is restored. GPU pixels match identically with manager
+release after completion, before frame capture, and after GPU submission.
+All retained texture references retire. Actual shadow image has 256 RGB levels
+and stays within the expected rectangle. Screenshot remains local at runtime-v2/
+original-shadow-gpu.png: an isolated real shadow on a test background, not a game
+scene. Evidence: analysis/jp_native_shadow_verification.json. Test context uses
+ALWAYS depth and a top-down camera; console pixel fidelity is not established.
+Next: original event_actor_create/event_actor_step with actor_shape, real task/
+heap/event/collision lifetime, ground/path/mouth/motion dependencies and shadow
+call. Qualify actor transform, slope/nonzero position and cleanup. Whole-project
+estimate remains 10%; Japanese baseline verified, native gameplay incomplete,
+English/later platforms pending. Goal active; continue Sol High for actor work.
