@@ -277,3 +277,18 @@ repeatable. Reclaiming the persistent fixture and shutting the scheduler restore
 exact heap totals. Presentation and parent shutdown then pass. This is fixture
 integration, not a fully loaded stage or active sound-voice teardown test.
 Evidence: analysis/jp_native_stage_stop_runtime_verification.json. Estimate 10%.
+
+Bitmap draw actual link narrows to njSetTextureNum alone; compiler support and
+messages_shown resolve in the existing bundle. Original selector lives in
+sdk/ninja/njTexture.c and reads current list/record, cached index+bank, context
+TSP sizes and texture word before kmSetVertexRenderState. Native adaptation
+must reuse shared handle/context owners. No replacement draw stub introduced.
+Evidence: analysis/jp_native_bitmap_draw_link_frontier.json. Estimate: 10%.
+
+Bitmap-draw-v2 links original bitmap_draw with the native-safe numeric texture
+selector. Loaded regular texture selection passes before and after boot,
+including shared cache updates, repeat selection, invalid-index rejection and
+recovery. The initialized-game run passes 167 checks including stage teardown
+and parent shutdown. Bitmap pixel output and event playback remain unverified.
+Evidence: analysis/jp_native_texture_number_runtime_verification.json.
+Overall estimate remains 10%; original game DLL and retail assets stay private.

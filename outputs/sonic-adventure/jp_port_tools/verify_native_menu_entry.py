@@ -34,6 +34,7 @@ def main():
     ap.add_argument('--movie-config',type=Path)
     ap.add_argument('--thread-probe',type=Path)
     ap.add_argument('--stage-stop',action='store_true')
+    ap.add_argument('--texture-number',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -216,6 +217,9 @@ def main():
         if a.regular_inputs:
             from verify_native_regular_texture_inputs import verify_in_game
             verify_in_game(f,a.regular_inputs,a.assets,d,check)
+        if a.texture_number:
+            from verify_native_texture_number import verify_in_game
+            verify_in_game(f,d,check)
         if a.texture_reset:
             from verify_native_texture_reset import verify_in_game
             verify_in_game(f,d,check)
@@ -262,6 +266,9 @@ def main():
         check(C.c_int.in_dll(game,'game_mode').value==1,'same shared main mode advances to LOGO')
         check(bind(transition,'jp_boot_to_logo',I)()==-1,'repeated BOOT entry rejected after transition')
         check(status==0,'complete checked boot_new_game succeeds with actual Sonic resources')
+        if a.texture_number:
+            from verify_native_texture_number import verify_in_game
+            verify_in_game(f,d,check)
         if a.texture_reset:
             live_surfaces=bind(f,'jp_textures_live_surfaces',U);before_reset=live_surfaces()
             check(bind(f,'jp_texture_reset_checked',I)()==2 and live_surfaces()==before_reset,'active boot character prevents texture reset without releasing surfaces')
