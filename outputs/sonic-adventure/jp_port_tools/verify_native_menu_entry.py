@@ -37,6 +37,7 @@ def main():
     ap.add_argument('--texture-number',action='store_true')
     ap.add_argument('--bitmap-draw',action='store_true')
     ap.add_argument('--event-wait',action='store_true')
+    ap.add_argument('--bitmap-fade',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -409,6 +410,9 @@ def main():
         check(bind(f,'save_check_all',I,P)(C.addressof(saves))==1,'menu save path preserves valid original records')
         bind(f,'menu_begin',None)()
         check(bind(sound,'stage_get_stage_act',C.c_uint16)()==0 and bind(f,'story_is_enabled',I)()==0,'repeated menu entry preserves practice stage and disabled story')
+        if a.bitmap_fade:
+            from verify_native_bitmap_fade import verify_in_game
+            verify_in_game(b,f,present,window,d,check)
         if a.event_wait:
             from verify_native_event_wait import verify_in_game
             verify_in_game(f,d,check)

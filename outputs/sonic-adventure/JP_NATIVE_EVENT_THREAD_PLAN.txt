@@ -316,3 +316,10 @@ Every history cell is checked for selective changes and all original history
 bytes restored. The combined runtime passes 223 checks. These borrowed records
 are not full gameplay actors; full cutscene playback remains unverified.
 Evidence: analysis/jp_native_event_skip_player_verification.json. Estimate 10%.
+
+Original bitmap fade-in/out, text fade-in/out and wait now link unchanged
+with native fibers. Six cases cover 85 GPU-presented yields, original alpha
+sequences, low-alpha clamping, final states and exact heap restoration. Band
+interior/exterior RGB samples match each yielded opacity; text glyph pixels
+and complete dialogue playback remain unverified. Combined runtime: 838 checks.
+Evidence: analysis/jp_native_bitmap_fade_runtime_verification.json. Estimate 10%.
