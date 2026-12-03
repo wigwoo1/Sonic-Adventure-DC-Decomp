@@ -308,3 +308,11 @@ with exact heap restoration. The initialized-game regression passes 221 checks
 including bitmap pixels, stage stop and shutdown. Active runner movement and
 history side effects remain unqualified; full event playback is not complete.
 Evidence: analysis/jp_native_event_wait_runtime_verification.json. Estimate 10%.
+
+Original skip_wait player-state fixture now passes on initialized game:
+cardinal runner targets/facing/aim, current history writes, inclusive one-unit
+reach threshold, non-running actors, no-collision runners and empty slots.
+Every history cell is checked for selective changes and all original history
+bytes restored. The combined runtime passes 223 checks. These borrowed records
+are not full gameplay actors; full cutscene playback remains unverified.
+Evidence: analysis/jp_native_event_skip_player_verification.json. Estimate 10%.

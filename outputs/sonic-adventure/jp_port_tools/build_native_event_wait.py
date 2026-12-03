@@ -14,7 +14,7 @@ def main():
     compile=proof['compile_command'][:];compile[compile.index('-c')+1]=str(source);compile[compile.index('-o')+1]=str(obj)
     run=subprocess.run(compile,capture_output=True);(d/'compile.log').write_bytes(run.stdout+run.stderr);assert run.returncode==0,(run.stdout+run.stderr).decode()
     cmd=proof['link_command'][:];cmd.insert(cmd.index('-o'),str(obj));cmd[cmd.index('-o')+1]=str(bundle/'jp_native_frames.dll')
-    cmd+=['-Xlinker','/export:jp_test_event_wait_start','-Xlinker','/export:jp_test_event_wait_phase']
+    cmd+=['-Xlinker','/export:jp_test_event_wait_start','-Xlinker','/export:jp_test_event_wait_phase','-Xlinker','/export:jp_test_event_skip_players']
     rsp=d/'link.rsp';rsp.write_text('\n'.join(json.dumps(x) for x in cmd[1:]))
     run=subprocess.run([cmd[0],'@'+str(rsp)],capture_output=True);(d/'link.log').write_bytes(run.stdout+run.stderr);assert run.returncode==0,(run.stdout+run.stderr).decode()
     out=copy.deepcopy(b)
