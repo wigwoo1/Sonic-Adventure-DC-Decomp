@@ -316,3 +316,189 @@ menu initialization and parent shutdown. Existing compiled owners are unchanged.
 Evidence: analysis/jp_native_character_reset_boundary_verification.json.
 This does not qualify regular texture teardown, njExitTexture or arbitrary
 in-flight gameplay retirement; those remain next. Whole-project estimate 10%.
+
+Bounded standalone file reading is now compiled into the actual delegated
+asset owner using build_native_asset_file_reader.py. Private baseline:
+work/sonic-adventure/jp-native-asset-file-reader-v1. The reader shares the PRS
+reader path validation, limits, lifetime/error checks and owned data view.
+The real barrier bytes, failure/output-preservation cases, subsequent original
+PRS loading, character reset, fade/time, menu and shutdown pass. Evidence:
+analysis/jp_native_asset_file_reader_verification.json. This supplies raw file
+bytes only; standalone texture upload and regular-list integration remain next.
+Whole-project estimate remains 10%.
+
+Standalone barrier texture upload now passes in the existing asset owner.
+Build with build_native_asset_file_reader.py --texture-upload; current private
+baseline work/sonic-adventure/jp-native-asset-texture-file-v1. It uses persistent
+scratch and checked binding transfer, retains file-name identity, and releases
+the input buffer after native surface ownership. Real dimensions/refcount,
+duplicate rejection, original release, reload and missing-file preservation
+pass with the existing boot/menu/cleanup regressions. Evidence:
+analysis/jp_native_asset_texture_file_verification.json. This checked single
+zero-attribute file path is not yet general SDK filename/cache dispatch or
+regular-list integration. Whole-project estimate remains 10%.
+
+All seven regular texture lists (319 entries) now pass full load/release,
+two-list shooting load/release, and full reload/release through actual native
+providers. Surface and resident counts return to baseline after each cycle.
+Use checked jp_pvm_release_loaded in the native regular manager: raw original
+list release decrements records but does not retire every shared field binding.
+Evidence: analysis/jp_native_regular_texture_resources_verification.json.
+An intervening parent initialization failure did not reproduce; no native code
+or timeout was changed, and its root cause remains unknown. Original regular
+manager integration remains next; these tests drive its real dependencies.
+Whole-project estimate remains 10%.
+
+Original regular manager success paths now compile and pass native integration.
+Builder: build_native_regular_textures.py; private build: jp-native-regular-manager-v2.
+Pinned original load/release routines use original set tables and relocated
+319-entry data. Adaptations advance the missing extra-list pointer, retain
+failed destinations, release native field bindings, and scan holes on retries.
+Sets 0, 1 and 2, invalid/occupied rejection, release and reload return surfaces
+to baseline before boot/logo/menu/cleanup. Evidence:
+analysis/jp_native_regular_manager_verification.json. Partial failures, thread
+and parent-lifetime guards remain required before dispatcher exposure.
+Whole-project estimate remains 10%.
+
+Regular manager partial failures now qualified using disposable copied assets.
+Withholding EFF_REGULAR, HINT and AL_BARRIA at different points preserves
+earlier resources and the failing destination. Latched errors prevent silent
+cleanup; explicit clearing and release retire all tracked lists, and restoring
+the files permits full reload. Foreign-thread load/release are rejected.
+Evidence: analysis/jp_native_regular_manager_failure_verification.json.
+Original assets and compiled runtime unchanged. Parent-live-list shutdown and
+in-flight draw protection remain before dispatcher exposure. Estimate: 10%.
+
+Regular ownership now participates in actual asset-parent retirement preflight.
+Private baseline: jp-native-regular-manager-v3. Actual game shutdown is rejected
+while any regular list is tracked, before parent/window/surface state changes.
+Release permits later complete shutdown. All set/recovery regressions pass.
+Evidence: analysis/jp_native_regular_parent_guard_verification.json.
+Active-render retirement protection remains unqualified. Estimate: 10%.
+
+Regular lists now export their shared native data for renderer consumers.
+Private baseline: jp-native-regular-manager-v5. Existing frame retention keeps
+the actual barrier payload byte-exact after regular-manager release, then frees
+it on final frame retirement; reload succeeds. No extra release prohibition
+is needed for this retained-frame storage contract. Evidence:
+analysis/jp_native_regular_frame_retention_verification.json. This test does
+not submit a textured GPU draw; hardware-in-flight coverage remains separate.
+Parent and partial-failure regressions pass. Whole-project estimate: 10%.
+
+Regular barrier now renders through the original sprite routine and actual
+GPU submission. Immediate manager release after kmRender produces pixel-exact
+output against release after completion. GPU scheduling may finish before
+release, so this does not prove a forced hardware race; frame payload retention
+is independently verified. Screenshot remains private with retail content.
+Evidence: analysis/jp_native_regular_gpu_verification.json. Estimate: 10%.
+
+Dispatcher-facing texture_load_regular/texture_release_regular now export
+through checked native owners. Original void callers terminate with code 75
+on failure; recoverable callers retain jp_regular_load/release. Actual success
+paths and both cold-parent failure child processes pass. Private baseline:
+jp-native-regular-manager-v7. Evidence:
+analysis/jp_native_regular_dispatcher_adapter_verification.json.
+Full dispatcher remains unintegrated; SDK texture reset and further providers
+remain required. Whole-project estimate remains 10%.
+
+Original SDK cache allocator now compiles privately with checked buffer/thread/pointer boundaries. Native pointer expansion is accommodated by shrinking unused header padding, preserving the 32-byte allocation header and original function bodies. 11,179 checks cover 1,500 seeded allocation/free operations, payload preservation, non-overlap, full coalescing, invalid pointers, overflow, live-buffer replacement and foreign-thread rejection. Evidence: analysis/jp_native_sdk_cache_verification.json. Private build: jp-native-sdk-cache-v1. Game integration and mixed loaded/cached reset remain next. Whole-project estimate: 10%.
+
+SDK cache allocator now links into the shared Frames DLL. Private baseline:
+jp-native-sdk-cache-integrated-v1. All 11,179 allocator checks pass against
+that shared DLL; separate initialized-game regression covers regular manager,
+GPU draws, menu and shutdown. Evidence:
+analysis/jp_native_sdk_cache_integration_verification.json. Cache-backed game
+records and full SDK reset are still pending. Whole-project estimate: 10%.
+
+SDK cache now provides jp_sdk_cache_can_free: read-only pointer ownership validation before reset mutations. Valid, invalid, interior, retired and foreign-thread cases preserve allocator memory/status. 18,000 checks pass in isolated and shared builds. Latest private shared baseline: jp-native-sdk-cache-integrated-v2. Evidence: analysis/jp_native_sdk_cache_preflight_verification.json. Full SDK reset remains next; this revision did not rerun game boot. Overall estimate: 10%.
+
+Checked SDK reset now compiles in existing shared owners: jp_texture_reset_checked.
+Mixed LOADED|CACHED record uses a real upload and real cache block; reset frees
+both, invalidates field binding, retains table identity and standalone surface.
+Invalid cache pointer preflight preserves the complete table. Regular ownership
+blocks reset; reload and later boot/menu/shutdown pass. Private build:
+jp-native-texture-reset-v1. Evidence: analysis/jp_native_texture_reset_verification.json.
+More reset cases and legacy adapter remain. Whole-project estimate: 10%.
+
+Texture reset now passes cached-only plus loaded-only records in one reset,
+with all cached allocations and bindings retired. Duplicate cache ownership
+rejects before record/cache mutation. Active memory loading, foreign-thread
+reset and live boot-character resources are guarded. Existing compiled reset
+unchanged. Evidence: analysis/jp_native_texture_reset_record_types_verification.json.
+Legacy njExitTexture and retained-frame reset coverage remain. Estimate: 10%.
+
+Legacy njExitTexture now exports through checked reset. Successful calls
+retain native table/print ownership; rejected void calls exit with code 76.
+A real texture pinned by a native frame remains byte-exact after legacy reset,
+then frees on frame retirement. Cold-parent child-process rejection passes.
+Private baseline: jp-native-texture-reset-v3. Evidence:
+analysis/jp_native_texture_reset_legacy_verification.json.
+Full dispatcher still pending. Whole-project estimate: 10%.
+
+Character dispatcher adapter now exports texture_release_characters through
+existing game-reference retirement and checked bulk release. Private baseline:
+jp-native-character-reset-adapter-v2. Combined runtime passes 180 checks including
+reloaded character cleanup and repeated adapter calls. Full dispatcher, direct
+live-game-reference adapter case and isolated exit-77 rejection remain pending.
+Evidence: analysis/jp_native_character_reset_adapter_verification.json.
+Whole-project estimate remains 10%. No retail assets published.
+
+Character adapter now also retires the actual boot-owned Sonic reference, then
+allows the original character switch to reacquire it and reload the same lists.
+Combined runtime: 185 checks passed. Isolated cold-owner legacy call exits 77
+without returning or native fault output. No native code changes in this check.
+Evidence: analysis/jp_native_character_reset_owned_verification.json.
+Full dispatcher/reset sequence remains pending; task/draw users must already
+be retired before bulk cleanup. Whole-project estimate remains 10%.
+
+Original transition reset order now passes together: regular release, character
+release, njExitTexture, then genuine display_reset_full. Loaded surfaces fall
+from 369 to the retained print surface; original table identity, renderer state
+and RNG seed verified. Regular and game-owned Sonic reload and repeat reset pass.
+Combined suite: 198 checks. A separate real opening-movie/skip run also passes
+ordered reset, subsequent menu and parent shutdown. Evidence:
+analysis/jp_native_transition_reset_verification.json and
+analysis/jp_native_movie_transition_reset_verification.json.
+These execute the boundary sequence in the harness, not full game_mode_step.
+Whole-project estimate remains 10%; publication pending.
+
+Fresh dispatcher inventory against jp-native-character-reset-adapter-v2 resolves
+29 of the 46 previously identified original imports; 17 remain unavailable.
+This is symbol availability, not an ABI/runtime qualification percentage.
+Evidence: analysis/jp_native_dispatcher_after_reset_inventory.json. Reproducible
+command: jp_port_tools/inventory_native_dispatcher.py with --build, --prior and
+--output. The prior inventory remains preserved; all selected DLLs are hashed.
+Next fade_out_start requires genuine shared fading/fade_hold/fade_level state,
+fade_start/fade_draw and stream_destroy; title-fade state is a separate owner.
+Extend the existing cover owner rather than introduce duplicate fade_cover.
+Full dispatcher and native overlay providers remain incomplete. Estimate: 10%.
+
+Original fade_out_start/step now link privately into existing cover owner,
+with original fade_start/stop/draw and shared cover state. Exact pinned bodies
+retained. Private baseline jp-native-fade-out-v2. Four starting alpha cases
+(0,127,249,255) verify original hold, six-unit progression completion timing,
+shared final black cover and healthy presentation; transition reset/menu pass.
+Evidence: analysis/jp_native_fade_out_verification.json. Fade pixel output and
+active audio-stream teardown remain unqualified. Overall estimate: 10%.
+
+Fade-out GPU output now checked over all 307,200 pixels at alpha 0, 127 and
+255 against independent source-alpha blending of a known background. Fog is
+disabled for this isolated blend test and restored afterward. All cases pass
+within one channel unit, with real pre-flip job readback and native presentation.
+Evidence: analysis/jp_native_fade_out_pixels_verification.json. Screenshots stay
+in private jp-native-fade-out-v2/runtime-pixels. Active stream teardown and full
+dispatcher remain unqualified; whole-project estimate remains 10%.
+
+Fade-out now retires the genuine scheduled music/voice stream owner after a
+retail music request enters preparation without errors. Task, both players and
+archive ownership retire; the same audio parents support successful restart.
+87 runtime checks pass including later renderer reset/menu/shutdown. Evidence:
+analysis/jp_native_fade_stream_verification.json. This is preparation-state
+teardown, not sustained audible mixing coverage. Whole-project estimate: 10%.
+
+Fade-out teardown now runs after the real ADXT music player reaches PLAY and
+its sample clock advances across two observations via normal frame waiting and
+original task passes. Stream players/task/archive retire and restart succeeds.
+88 checks pass. Evidence: analysis/jp_native_fade_stream_playing_verification.json.
+This proves playback-state teardown, not listening quality or a new loopback
+PCM comparison. Full dispatcher remains pending. Whole-project estimate: 10%.

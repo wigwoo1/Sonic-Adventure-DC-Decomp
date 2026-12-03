@@ -1,0 +1,36 @@
+{
+  "status": "sdk_texture_reset_native_dependency_audit",
+  "exports": {
+    "njExitTexture": false,
+    "njReleaseTextureAll": false,
+    "njReleaseCacheTextureAll": false,
+    "njInitCacheTextureBuffer": false,
+    "njCacheTextureMalloc": false,
+    "njCacheTextureFree": false,
+    "jp_texture_begin_sdk_init": true,
+    "jp_texture_retire_record": true,
+    "njFreeTexMemList": true,
+    "jp_regular_activity": false
+  },
+  "source_sha256": {
+    "work\\sonic-adventure\\reshaped-sonic-adventure-review\\sdk\\ninja\\njTexture.c": "279b18cf389b5a692bb9aac90a45d27b3e6092ac919e47f0cca6b5d59c38f278",
+    "work\\sonic-adventure\\reshaped-sonic-adventure-review\\sdk\\ninja\\njReleaseTextureAll.c": "218e35c01d3b4ebd81ab76843bf6e360c9cb866536490583ab8279dd03f4bf46",
+    "work\\sonic-adventure\\reshaped-sonic-adventure-review\\sdk\\ninja\\njReleaseCacheTextureAll.c": "5f38bae4c1f0e02cdcbe4b170db2f13c0bcfc7446a587b533f4a87ef8138d8d4",
+    "work\\sonic-adventure\\reshaped-sonic-adventure-review\\sdk\\ninja\\njInitCacheTexture.c": "a7902e8022ecfe0ccf8894608908e1fce49faee281079808b8f88fcdf9045315"
+  },
+  "frame_dll_sha256": "5deed9dd6aa1cacca566a1bf866f99a4322bd9789796ec7ce2fe26e00bc98dcf",
+  "findings": [
+    "Original release-all equality test skips LOADED|CACHED records.",
+    "No SDK cache allocator exports exist in current frame runtime; GPU image cache is a separate owner.",
+    "Native record retirement already invalidates all field bindings and tokens.",
+    "Texture table and standalone print surface must remain live across SDK reset."
+  ],
+  "next_milestones": [
+    "Recover bounded SDK cache allocator with valid native pointer layout and explicit lifetime.",
+    "Implement complete record/cache reset with mixed-flags tests and table-address preservation.",
+    "Reject active regular/character/PVM/memory owners before reset mutations.",
+    "Qualify reload and parent shutdown; expose njExitTexture only after success and failure paths pass."
+  ],
+  "runtime_reset_verified": false,
+  "overall_completion_percent": 10
+}

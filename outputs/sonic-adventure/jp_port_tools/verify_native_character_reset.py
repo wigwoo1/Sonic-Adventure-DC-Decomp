@@ -24,6 +24,18 @@ def verify_in_game(frames,output,check):
     initial=state('boot')
     check(initial.users[0]==1 and sum(initial.users)==1 and initial.loaded_lists!=0,
           'actual boot owns one Sonic reference with loaded retail textures')
+    legacy=getattr(frames,'texture_release_characters',None)
+    if legacy is not None:
+        legacy.argtypes=[];legacy.restype=None
+        legacy()
+        emptied=state('legacy_boot_retired')
+        check(not any(emptied.users) and emptied.loaded_lists==0,
+              'legacy adapter retires actual boot-owned Sonic textures')
+        switch=bind(frames,'jp_character_switch',integer,integer)
+        check(switch(0)==0,'original character switch reacquires game ownership after legacy cleanup')
+        restored=state('legacy_boot_restored')
+        check(restored.users[0]==1 and sum(restored.users)==1 and restored.loaded_lists==initial.loaded_lists,
+              'legacy cleanup permits genuine game-owned Sonic reload')
     check(acquire(0)==0,'additional logical Sonic consumer acquired')
     shared=state('shared')
     check(shared.users[0]==2 and shared.loaded_lists==initial.loaded_lists,
@@ -45,7 +57,15 @@ def verify_in_game(frames,output,check):
     reloaded=state('reloaded')
     check(reloaded.users[0]==1 and reloaded.loaded_lists==initial.loaded_lists,
           'reload restores original Sonic list set')
-    check(release_all()==0,'release reloaded character before menu and parent shutdown')
+    legacy=getattr(frames,'texture_release_characters',None)
+    if legacy is not None:
+        legacy.argtypes=[];legacy.restype=None
+        legacy()
+        check(True,'dispatcher-facing character release returns after retiring reloaded lists')
+        legacy()
+        check(True,'dispatcher-facing character release is repeatable')
+    else:
+        check(release_all()==0,'release reloaded character before menu and parent shutdown')
     final=state('final')
     check(not any(final.users) and final.loaded_lists==0,'final character references and lists are empty')
     (output/'character_reset.json').write_text(json.dumps(observations,indent=2)+'\n')

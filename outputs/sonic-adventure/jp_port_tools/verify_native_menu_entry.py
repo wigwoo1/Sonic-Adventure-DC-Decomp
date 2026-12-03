@@ -34,8 +34,26 @@ def main():
     ap.add_argument('--movie-config',type=Path)
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
+    ap.add_argument('--transition-reset',action='store_true')
+    ap.add_argument('--fade-out',action='store_true')
+    ap.add_argument('--fade-out-pixels',action='store_true')
+    ap.add_argument('--fade-stream',action='store_true')
+    ap.add_argument('--asset-file-reader',action='store_true')
+    ap.add_argument('--asset-texture-file',action='store_true')
+    ap.add_argument('--regular-inputs',type=Path)
+    ap.add_argument('--regular-manager',action='store_true')
+    ap.add_argument('--regular-failure',action='store_true')
+    ap.add_argument('--regular-parent-guard',action='store_true')
+    ap.add_argument('--regular-frame-retention',action='store_true')
+    ap.add_argument('--regular-gpu',action='store_true')
+    ap.add_argument('--regular-legacy',action='store_true')
+    ap.add_argument('--texture-reset',action='store_true')
     ap.add_argument('--case',choices=('normal',),default='normal');a=ap.parse_args();r=a.workspace.resolve();d=a.output.resolve();b=read(a.build/'build_verification.json')
     assert not d.exists() and d.is_relative_to(r/'work/sonic-adventure');d.mkdir()
+    if a.regular_failure:
+        import shutil
+        shutil.copytree(a.assets,d/'failure-assets')
+        a.assets=d/'failure-assets'
     for n,h in b['authored_source_sha256'].items():assert sha(r/n)==h,n
     for key,value in b.items():
         if isinstance(value,str) and value.endswith('.dll') and key+'_sha256' in b:
@@ -141,6 +159,10 @@ def main():
         (d/'progress.json').write_text(json.dumps(dict(case=a.case,checks=len(labels),assertions=labels,observations=obs,build_verification_sha256=sha(a.build/'build_verification.json'),verifier_sha256=sha(__file__)),indent=2)+'\n')
         bind(ex,'syBtExit',None)();raise AssertionError('process exit returned')
     code=initialize();state=info();obs.update(initialize_result=code,initial_snapshot={n:getattr(state,n) for n,_ in Info._fields_})
+    from verify_native_main_boot import BootInfo
+    for label,module,function,kind in [('system',system,'jp_system_snapshot',SystemInfo),('main_boot',boot,'jp_main_boot_snapshot',BootInfo)]:
+        diagnostic=kind();rc=bind(module,function,I,P)(C.byref(diagnostic))
+        obs[label]=dict(snapshot_result=rc,fields={n:getattr(diagnostic,n) for n,_ in kind._fields_})
     (d/'initial_observation.json').write_text(json.dumps(obs,indent=2)+'\n')
     failure_codes={'history_failure':9,'history_identity':9,'sound_failure':5,'audio_failure':7,'frame_close':6}
     if a.case in failure_codes:
@@ -163,12 +185,76 @@ def main():
         check(bind(system,'jp_system_start_motions',I,S,U)(8<<20,16)==0,'native motion owner starts')
         limits=Limits(4<<20,8<<20,32<<20,512)
         check(bind(system,'jp_system_start_assets',I,C.c_wchar_p,P)(str(a.assets.resolve()),C.byref(limits))==0,'native assets start')
+        if a.asset_file_reader:
+            read_file=bind(f,'jp_assets_read_file',I,C.c_char_p,P,P)
+            release_data=bind(f,'jp_assets_release_data',I)
+            clear_asset=bind(f,'jp_assets_clear_error',None)
+            pointer=P();length=S()
+            expected=(a.assets/'AL_BARRIA.PVR').read_bytes()
+            check(read_file(b'AL_BARRIA.PVR',C.byref(pointer),C.byref(length))==0,
+                  'bounded standalone barrier file read succeeds')
+            check(length.value==len(expected) and C.string_at(pointer,length.value)==expected,
+                  'native raw view matches every byte of local barrier file')
+            sentinel=P(123);size=S(456)
+            check(read_file(b'AL_BARRIA.PVR',C.byref(sentinel),C.byref(size))==2 and sentinel.value==123 and size.value==456,
+                  'second read cannot replace live view or mutate outputs')
+            check(release_data()==0,'raw view releases while error remains latched')
+            clear_asset()
+            check(read_file(b'../AL_BARRIA.PVR',C.byref(sentinel),C.byref(size))==1 and sentinel.value==123 and size.value==456,
+                  'parent traversal rejected without changing outputs')
+            clear_asset()
+            check(read_file(b'ABSENT_TEST.PVR',C.byref(sentinel),C.byref(size))==4 and sentinel.value==123 and size.value==456,
+                  'missing raw file fails without fabricated output')
+            clear_asset()
+            check(read_file(b'AL_BARRIA.PVR',C.byref(pointer),C.byref(length))==0 and release_data()==0,
+                  'raw file reloads after explicit error recovery')
+        if a.asset_texture_file:
+            from verify_native_asset_texture_file import verify_in_game
+            verify_in_game(f,a.assets,d,check)
+        if a.regular_inputs:
+            from verify_native_regular_texture_inputs import verify_in_game
+            verify_in_game(f,a.regular_inputs,a.assets,d,check)
+        if a.texture_reset:
+            from verify_native_texture_reset import verify_in_game
+            verify_in_game(f,d,check)
+        if a.regular_manager:
+            load_regular=bind(f,'jp_regular_load',I,I)
+            release_regular=bind(f,'jp_regular_release',I)
+            regular_count=bind(f,'jp_regular_list_count',U)
+            surface_count=bind(f,'jp_textures_live_surfaces',U)
+            baseline_surfaces=surface_count()
+            if a.regular_legacy:
+                bind(f,'texture_load_regular',None,I)(0)
+                check(regular_count()==7,'dispatcher-facing void load owns all regular lists')
+                bind(f,'texture_release_regular',None)()
+                check(regular_count()==0 and surface_count()==baseline_surfaces,'dispatcher-facing void release retires all regular lists')
+            check(load_regular(-1)==1 and load_regular(3)==1 and regular_count()==0,'regular manager rejects invalid sets without ownership')
+            for texture_set,expected_lists in ((0,7),(2,2),(1,7),(0,7)):
+                check(load_regular(texture_set)==0 and regular_count()==expected_lists,'original regular manager loads set '+str(texture_set))
+                if a.regular_parent_guard:
+                    prior_system=si();prior_surfaces=surface_count()
+                    check(shutdown(5000)!=0,'game shutdown refuses live regular-texture ownership')
+                    after_system=si()
+                    check(after_system.resources==prior_system.resources and after_system.window==prior_system.window and regular_count()==expected_lists and surface_count()==prior_surfaces,
+                          'denied shutdown preserves parents, window, lists and surfaces')
+                check(load_regular(texture_set)==2 and regular_count()==expected_lists,'regular manager protects occupied lists')
+                check(release_regular()==0 and regular_count()==0 and surface_count()==baseline_surfaces,'original regular manager releases every extra list and native binding')
+                check(release_regular()==0 and surface_count()==baseline_surfaces,'repeated regular release is harmless')
+            if a.regular_failure:
+                from verify_native_regular_failure import verify_in_game
+                verify_in_game(f,a.assets,d,check)
+            if a.regular_frame_retention:
+                from verify_native_regular_frame_retention import verify_in_game
+                verify_in_game(f,d,check)
         check(bind(system,'jp_system_start_character_textures',I)()==0,'native character textures start')
         transition=C.CDLL(str(a.transition.resolve()))
         status=bind(transition,'jp_boot_to_logo',I)()
         check(C.c_int.in_dll(game,'game_mode').value==1,'same shared main mode advances to LOGO')
         check(bind(transition,'jp_boot_to_logo',I)()==-1,'repeated BOOT entry rejected after transition')
         check(status==0,'complete checked boot_new_game succeeds with actual Sonic resources')
+        if a.texture_reset:
+            live_surfaces=bind(f,'jp_textures_live_surfaces',U);before_reset=live_surfaces()
+            check(bind(f,'jp_texture_reset_checked',I)()==2 and live_surfaces()==before_reset,'active boot character prevents texture reset without releasing surfaces')
         check(C.c_uint16.in_dll(f,'character_current').value==0,'Sonic selected')
         saves=(C.c_ubyte*3552).in_dll(f,'saves')
         check(bind(f,'save_check_all',I,P)(C.addressof(saves))==1,'all three reset save records validate')
@@ -208,8 +294,23 @@ def main():
         if a.dispatcher_tail:
             from verify_native_dispatcher_tail import verify_in_game
             verify_in_game(b,f,logos,present,window,d,check)
+        if a.regular_gpu:
+            from verify_native_regular_gpu import verify_in_game
+            verify_in_game(b,f,present,window,d,check)
+        if a.fade_out:
+            from verify_native_fade_out import verify_in_game
+            verify_in_game(logos,f,present,d,check)
+        if a.fade_out_pixels:
+            from verify_native_fade_out_pixels import verify_in_game
+            verify_in_game(b,f,logos,present,window,d,check)
+        if a.fade_stream:
+            from verify_native_fade_stream import verify_in_game
+            verify_in_game(f,sound,logos,present,d,check)
         if a.character_reset:
             from verify_native_character_reset import verify_in_game
+            verify_in_game(f,d,check)
+        if a.transition_reset:
+            from verify_native_transition_reset import verify_in_game
             verify_in_game(f,d,check)
         fields={name:C.c_int32.in_dll(f,name) for name in ['demo_playing','demo_event','demo_event_ended','recording_on','recording_kind','story_event_delay']}
         hidden=C.c_int8.in_dll(f,'hud_hidden')
