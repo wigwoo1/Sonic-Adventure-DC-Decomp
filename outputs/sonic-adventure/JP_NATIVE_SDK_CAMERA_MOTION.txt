@@ -1,0 +1,114 @@
+Original animated SDK camera dependency (2026-12-03)
+
+Status: VERIFIED for this dependency milestone. Whole project approximately
+10% of weighted milestones; goal active. Japanese matching/GCC baselines stay
+verified. Native gameplay, English integration, enhancements, VMU features and
+later platforms remain incomplete. No playable PC executable.
+
+The original game camera_apply_view has an animated-camera branch that calls
+njCameraAction. The complete original njCameraMotion.c now links into the
+current native Frame owner: fourteen original C function bodies cover camera
+preparation, key lookup, linear/cubic positions, direction/interest, roll/FOV
+and the njCameraAction/njCameraMotion APIs. The original source remains a pinned
+external dependency at 25a3d3154dbe657325e97dbe8c5291086f6af5c0.
+
+Six authored SDK assembly contracts complete that dependency closure:
+njRotate, njTranslateViewAbsolute, njPointCameraInterest,
+njRollCameraInterest, njSetCameraAngle and njSetCamera. They reuse the existing
+single active matrix, deferred stack, current-view pointer, projection state,
+normalizer, matrix arithmetic and SH-4 numeric value services. The added
+_nj_camera_matrix_ has one provider. No old Frame DLL, duplicate matrix state
+or dummy camera service is introduced. Translation is relative to the view's
+original absolute-position fields, including when the current view is selected.
+
+The original source's 44 floating-point operators and eleven explicit signed
+casts use qualified RZ/DN1 helpers. One unsigned keyframe-difference cast uses
+the signed 32-bit pattern taken by the original SHC FLOAT instruction. The
+original weighted_sum inline assembly uses the already qualified FIPR bridge.
+The separate stored and active-axis rotation paths retain their different
+scalar and FTRV operation sequences. Both new LLVM units contain zero residual
+native floating-point arithmetic, comparisons or conversions.
+
+Qualification
+Whole original instruction execution passed 44,849 checks across 1,928 parent
+calls, with no game/SDK dependency bodies hooked or replaced. These include
+1,024 assembly-service calls and 904 complete camera-motion parent calls.
+Actual original dependencies execute through rotations, vector normalization,
+camera setup, projection, matrix multiplication and the acos runtime. The
+reference uses the pinned vector numeric model and an independent Python
+integer square-root service; these are models, not new hardware measurements.
+
+Both original FPU banks are tested. Complete camera, stack, view and axis
+arenas and their guards agree; active/stored matrices, native pointer
+translations, projection/aspect/clipping and SDK error data agree. The actual
+camera record passed by the original source to njSetCamera matches the native
+private working copy. All source descriptors and keys retain their bytes.
+
+Motion cases cover linear and cubic positions, direction and target channels,
+roll/FOV, one- through five-factor records, null factor arrays, skipped and
+combined motion bits, key boundaries and wrap samples. Original CameraMotion
+rejects five-factor dispatch while CameraAction accepts it; that distinction
+is preserved. Original source behavior, rather than a replacement interpolator,
+drives these cases. Call counts and assertions are not unique game-routine
+counts or completion coverage.
+
+The full initialized-game regression suite separately passed 4,526 checks,
+including prior camera, script/fiber, asset-lifetime, renderer, capture/error
+and parent-shutdown cases. All 249 prior Frame objects and twenty-two other
+runtime DLLs retain hashes. Twenty-two COFF checks confirm single providers.
+Compilation/linking produced zero diagnostics. All three Sonic GPU captures
+match their previous native references exactly.
+
+Limits and caller requirements
+Motion/camera records and key arrays must remain valid throughout calls.
+Valid channel frames must be below nbFrame, with appropriate factor/key counts
+and nondegenerate direction/axis data. The original prepare_camera skips an
+invalid frame or null motion without resetting its consumed factor cursor.
+Repeating a channel call in that state can read past its records. A failed
+reference fixture exposed this original precondition; production behavior was
+not changed to fabricate a safe replacement. Safe stale-playback observations
+are limited to a channel-free record. A second fixture originally aimed a
+camera at its identical position; valid target data corrected that fixture.
+These attempts and verifier snapshots remain private alongside the proof.
+
+The sampled contracts use finite camera/matrix inputs and fixed RZ/DN1 values.
+They do not establish all floating-point edge cases, host FPSCR/trap behavior,
+general overlapping record inputs, dynamic event-module camera ownership or
+whole-game numerical policy. The original camera_apply_view, light_apply and
+lighting initialization, real stage camera tables/task and complete cutscenes
+still require integration. GPU captures use the earlier fitted test view and
+synthetic floor, not these animated cameras or a complete playable stage.
+
+Private qualified build: work/sonic-adventure/jp-native-sdk-camera-motion-v2
+Current Frame link recipe: sdk_camera_motion_build.command in its immutable
+build_verification.json. Build-time runtime_verified remains false there;
+analysis/jp_native_sdk_camera_motion_verification.json records completed
+qualification and its source/binary/reference/result hashes. Original source,
+earlier build attempts and previous proof files remain preserved.
+
+Reproduction from the workspace root (PowerShell, private baseline required):
+python -B outputs/sonic-adventure/jp_port_tools/build_native_sdk_camera_motion.py --workspace . --baseline work/sonic-adventure/jp-native-event-camera-v4 --output work/sonic-adventure/jp-native-sdk-camera-motion-NEW
+
+The original comparison requires the locally extracted JP 1ST_READ.BIN and
+qualified numeric DLL; game inputs are not distributed. With those paths:
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_sdk_camera_motion.py --workspace . --build work/sonic-adventure/jp-native-sdk-camera-motion-NEW --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --numeric-dll work/sonic-adventure/build/sh4_vector_numeric.dll --output work/sonic-adventure/jp-native-sdk-camera-motion-NEW/original-comparison
+
+Run verify_native_menu_entry.py on the new build with the local JP track,
+assets and transition paths and the full previous regression options, including
+--event-camera and --event-present-error. No new menu-verifier flag is needed.
+Use fresh output directories. Runtime screenshots are local diagnostic files.
+
+Next: the original camera_apply_view can reuse this complete action branch.
+The existing renderer already supplies draw_set_light, draw_take_point_lights
+and the Easy-light setters. Recover the remaining Ninja light setters and
+light_apply with the actual shared sources_file state, then connect the
+camera output to view/lighting and actual rendered scenes. Preserve the
+contiguous light-source file layout for future stage loading; avoid a second
+set of disconnected lighting globals. Actual stage initialization follows.
+
+Sol High suits that integration. Luna Low is suitable for routine docs/checks;
+there is no need to lower the model for the next platform-integration task.
+No escalation or goal pause was needed. Public updates contain authored code,
+tools/docs and proof. Retail inputs/assets, derived images, generated external
+source and combined game/data DLLs stay private. Existing public support builds
+remain incomplete research artifacts, not a playable game.
