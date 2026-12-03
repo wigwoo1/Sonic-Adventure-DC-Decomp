@@ -1,0 +1,90 @@
+Original camera path sampling milestone, 2026-12-03
+
+VERIFIED bounded path-helper milestone. Whole project PARTIALLY VERIFIED at
+approximately10% weighted milestones; goal active. The Japanese matching and
+GCC source baselines remain preserved. Native playable stages, English
+localization, enhancements, VMU and later platforms remain unfinished.
+
+The pinned original segment_ends, path_sample, path_get_distance, path_wrap
+and float_wrap bodies are integrated into the existing native Frame owner.
+The pinned upstream GCC search_start and path_sample_from bodies supply
+cached sampling; the GCC empty-path and end-gap repairs are retained.
+No replacement production path sampler or placeholder camera callback is used.
+The native path header has64-bit pointers and is24 bytes; point/sample/mark
+records are20/80/12 bytes. Original guest headers use32-bit pointers.
+
+Three original FMAC instructions in position interpolation are checked at
+0x8c08e8ea,0x8c08e8fa,0x8c08e90a and explicitly retain fused arithmetic through
+the existing numerical service.25 other scalar operators, two explicit casts
+and two implicit casts use the established SH-4 value services. The LLVM gate
+finds no residual host scalar floating arithmetic, comparison or conversion.
+The existing sine/cosine, vector normalization and angle-difference providers
+are reused. This gate alone is not proof of general numerical equivalence.
+
+Qualification
+
+All1,513 checks pass.356 complete original calls execute against the supplied
+Japanese executable, without game-function hooks or tolerance comparisons:
+120 path_sample calls compare return values and all80 sample bytes;
+56 path_get_distance calls cover ordinary, terminal and invalid indices;
+90 float_wrap and90 path_wrap calls compare exact returned float words.
+Calls run in both floating banks and check the inactive bank and stack.
+
+The two authored four-point fixtures include signed16-bit angle wraparound,
+nonuniform lengths, zero-length points, stopped and looping paths, negative
+distances, exact path ends and distances beyond the end. Entire path headers
+and point arrays remain unchanged.164 cached-search checks cover first and
+repeated searches, backward movement, wrapped distances and invalid/future/null
+marks; the borrowed cache pointer is cleared after each call. Five separate
+GCC repair checks cover empty stopped/looping paths and the last-point gap.
+The gap repair is checked against a valid terminal sample with constant terminal
+angles; it intentionally does not compare against the retail out-of-range read.
+All266 baseline objects retain their hashes, with one path object added.
+
+Numerical scope remains finite sampled inputs under the established single
+RZ/DN1 software instruction model. This is not new Dreamcast hardware testing.
+One-point paths, arbitrary invalid headers/marks, concurrent/reentrant cached
+sampling, NaN/infinity/negative-period wrapping, random retail paths and whole
+camera-mode behavior remain unqualified. The sampler's existing one-point
+neighbor indexing requires a separate audit. No general memory-safety claim
+is made for malformed paths.
+
+Integration and regression
+
+The full96-body camera family compiles against the actual current Frame recipe.
+The ordinary linker now reports eight unresolved real dependencies, down from
+ten: boss_work, camera_push_out, chaos7_camera_entry, e101_r_camera_step,
+eggmobile3_camera_step, player_turn_to_world, shooting_camera_follow,
+shooting_camera_swing. No unresolved-symbol bypass or placeholders are used.
+Full camera-task startup still does not link and is not runtime qualified.
+
+The new candidate also passes1,152 complete original ray-query comparisons,
+168 complete original ball-record comparisons including30 intentional native
+contact-limit stack repairs,12 actual-triangle/world/camera checks and all
+5,370 initialized-game checks. These overlapping checks are not a count of
+unique routines or a measure of whole-game coverage. Existing diagnostic
+captures reproduce earlier functionality; this helper milestone adds no new
+playable scene or visual-progress claim.
+
+Current private candidate:jp-native-camera-paths-v2/build_verification.json.
+CURRENT linked recipe:camera_paths_build.command. Inherited earlier recipes
+omit the new path object. Full family:jp-native-camera-family-v11; actual link
+audit:jp-native-camera-family-link-audit-v9. Earlier source/proof snapshots and
+builds remain preserved. Public evidence:
+analysis/jp_native_camera_paths_verification.json.
+
+Reproduce from the workspace root with fresh output directories:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_paths.py --workspace . --baseline work/sonic-adventure/jp-native-polygon-ray-v1 --output work/sonic-adventure/CAMERA_PATHS_BUILD
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_camera_paths.py --workspace . --build work/sonic-adventure/CAMERA_PATHS_BUILD --output work/sonic-adventure/CAMERA_PATHS_BUILD/original-paths
+python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_family.py --workspace . --baseline work/sonic-adventure/CAMERA_PATHS_BUILD --inputs work/sonic-adventure/jp-native-camera-family-inputs-v1 --output work/sonic-adventure/CAMERA_PATHS_FAMILY
+python -B outputs/sonic-adventure/jp_port_tools/audit_native_camera_link.py --workspace . --family work/sonic-adventure/CAMERA_PATHS_FAMILY --output work/sonic-adventure/CAMERA_PATHS_LINK_AUDIT
+Use the established local Python numerical-reference dependencies. The scripts
+check the pinned input and original executable/numerical DLL hashes. Generated
+source, compiled combined game modules and retail inputs remain private.
+
+Next integration:recover actual camera_push_out and player/world dependencies,
+then remaining boss/shooting providers and typed stage camera-buffer mapping.
+Sol High remains suitable for that platform/reverse-engineering work. Luna Low
+suits routine documentation and receipt checks. No pause or model escalation
+was needed for this milestone. Eligible public support builds are unchanged;
+the previous incomplete research prerelease is retained.

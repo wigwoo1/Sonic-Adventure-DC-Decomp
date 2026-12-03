@@ -1322,3 +1322,19 @@ and 24 environment polygon presents reproduced. Direct Dreamcast
 comparison and game-facing integration remain open. Overall completion
 remains about 10%.
 See analysis/jp_native_simple_environment_strip_gpu_verification.json.
+
+
+Original camera path sampling milestone (2026-12-03)
+The native Frame now includes original linear sampling, cumulative distance
+and wrapping plus pinned upstream GCC cached searches and empty/end-gap
+repairs.1,513 checks pass, including356 whole original calls, complete80-byte
+samples and164 cached-search checks. All266 baseline objects are unchanged.
+The full96-body camera compiles; actual missing providers drop10 to8.
+All1,152 ray and168 ball comparisons,12 real-triangle checks and5,370
+initialized-game regressions pass. Full camera startup and playable stages
+remain unfinished; one-point/invalid paths and concurrent cache use remain
+unqualified. See JP_NATIVE_CAMERA_PATHS.txt and
+analysis/jp_native_camera_paths_verification.json. Whole project approximately
+10%; source baselines preserved; English and later platforms pending.
+Current private candidate:jp-native-camera-paths-v2, current Frame recipe
+camera_paths_build.command. Goal active; Sol High suits next integration.
