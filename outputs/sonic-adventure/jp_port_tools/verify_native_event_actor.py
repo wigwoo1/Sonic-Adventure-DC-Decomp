@@ -17,7 +17,7 @@ def verify_in_game(f,d,check):
         check(heap()==before,'Original actor destruction restores full heap and largest block '+str(repeat))
     (d/'event_actor.json').write_text(json.dumps({'status':0,'checks_per_probe':counts,'heap_baseline':before,'genuine_character_draw':False},indent=2)+'\n')
 
-def verify_scene(b,f,present,window,d,track,check,trace_path=None):
+def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=False,capture_guard=False):
     from verify_native_motion_store import View
     from verify_native_motion_data import Entry
     from verify_native_easy_object import Object
@@ -31,6 +31,7 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None):
     from verify_native_gpu import png
     class Observation(C.Structure):_fields_=[('position',F*3),('angles',I*3),('floor',F),('motion_frame',F),('checks',I)]
     class Shading(C.Structure):_fields_=[('vectors',F*6),('palette',P)]
+    class GuardInfo(C.Structure):_fields_=[(n,Q) for n in ('calls','raw_calls','skipped','rejected','catalog_rebuilds')]+[(n,U) for n in ('status','regions','scopes','reserved')]
     motions=C.CDLL(b['motion_DLL']);gpu=C.CDLL(b['GPU_DLL']);reset=bind(present,'kmResetPointer',None)
     acquire=bind(motions,'jp_motions_acquire',I,U,C.c_char_p,P);release=bind(motions,'jp_motions_release',I,Q)
     action_view=View();model_view=View();character_lease=False;regular=False;images=[];pose_hashes=[];errors=[]
@@ -95,6 +96,9 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None):
                 for v in model.points[:model.point_count]:body_world.append(tuple(v.x*m[j]+v.y*m[4+j]+v.z*m[8+j]+m[12+j] for j in range(3)))
         except BaseException as error:errors.append(str(error))
     scene=bind(f,'jp_test_event_actor_scene',I,P,P,F,I,P);samples=[(0.,0),(8.5,0),(16.,1)]
+    guard_snapshot=bind(f,'jp_actor_render_snapshot',I,P) if automatic else None
+    def guard_info():
+        value=GuardInfo();assert guard_snapshot(C.byref(value))==0;return value
     trace=None
     if trace_path is not None:
         trace=C.CDLL(str(trace_path));check(bind(trace,'jp_fault_trace_begin',I,C.c_wchar_p)(str(d/'actor_native_fault.txt'))==0,'Actor native fault observer installed')
@@ -126,18 +130,72 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None):
         lo=[min(p[i] for p in rotated) for i in range(3)];hi=[max(p[i] for p in rotated) for i in range(3)]
         camera=(F*16)(*rotation);camera[12]=-(lo[0]+hi[0])/2;camera[13]=-(lo[1]+hi[1])/2;camera[14]=-lo[2]+max(hi[0]-lo[0],hi[1]-lo[1])*1.8
         step.value=0;callback.value=saved_callback
+        if automatic:
+            scope_begin=bind(f,'jp_actor_render_scope_begin',I);scope_end=bind(f,'jp_actor_render_scope_end',I);guard_clear=bind(f,'jp_actor_render_clear_error',None)
+            guarded_draw=bind(f,'draw_model_nested',None,P);queue_used=bind(f,'jp_queue_committed_bytes',S,U)
+            def rejects(label,pointer,expected):
+                before=(queue_used(0),queue_used(1));check(scope_begin()==0,'Actor guard negative scope '+label);guarded_draw(pointer)
+                check(guard_info().status==expected and (queue_used(0),queue_used(1))==before,'Actor guard rejects before raw access/writes '+label)
+                check(scope_end()==expected and guard_info().scopes==0,'Actor guard failed scope retires '+label);guard_clear()
+            rejects('unknown model',1,103)
+            address,model,_=models[0];saved=C.string_at(address,C.sizeof(Model))
+            try:
+                model.points=C.cast(P(1),type(model.points));rejects('unknown point span',address,103);C.memmove(address,saved,len(saved))
+                model.mesh_count=65535;rejects('mesh extent overflow',address,103)
+            finally:C.memmove(address,saved,len(saved))
+            step.value=1;check(scope_begin()==0,'Actor guard original skip scope');guarded_draw(1)
+            check(scope_end()==0 and guard_info().scopes==0,'Actor guard original non-rasterizing phase skips unknown pointer');step.value=0
+            check(canonical_hash()==canonical_before,'Actor guard invalid-span probes restore every original model byte')
         bind(f,'njFogDisable',None)();bind(f,'njSetBackColor',None,U,U,U)(0xff183048,0xff183048,0xff183048)
         # The native backend clears reciprocal depth to zero. GREATER keeps
         # body/limb/shadow occlusion; ALWAYS is unsuitable for this 3D scene.
         context=(U*4)(0x8000000a,0x80800000,0x20800000,0)
         for lane in (0,1):check(bind(f,'jp_queue_set_context',I,U,P)(lane,context)==0,'Actor GREATER reciprocal-depth context '+str(lane))
         check(bind(f,'jp_queue_select_context',I,U)(0)==0,'Actor selects the configured reciprocal-depth context')
+        capture_rejections=[]
+        if capture_guard:
+            before=bind(f,'jp_actor_capture_rejections',Q)();check(scope_begin()==0,'Actor opens deliberately unfinished capture scope')
+            sentinel=Q(0x12345678);code=bind(f,'jp_frames_submit',I,P)(C.byref(sentinel))
+            check(code!=0 and sentinel.value==0x12345678,'Frame capture refuses a still-running actor scope without changing output')
+            check(scope_end()==0,'Unfinished capture test retires actor scope');reset();bind(f,'jp_frames_clear_error',None)()
+            check(bind(f,'jp_actor_capture_rejections',Q)()==before+1,'Native frame capture observed the active actor scope')
         shadow_model=Model.in_dll(f,'shadow_model');shadow_bound=1+4*shadow_model.meshes[0].count
         for frame,sloped in samples:
-            reset();check(bind(f,'jp_model_reserve',I,P)(C.byref(bound))==0 and bind(f,'jp_queue_reserve',I,U,U)(1,bound.translucent+shadow_bound)==0,'Actor reserves full original body plus bounded shadow before raw writers')
-            check(bind(f,'jp_frames_prepare_textures',I,P,U)(words,len(words))==0,'Actor frame retains every genuine body texture before drawing')
+            reset()
+            incoming_context=(U*4)();check(bind(f,'jp_queue_get_context',I,U,P)(0,incoming_context)==0,'Actor saves caller frame-start context')
+            if automatic:
+                before_guard=guard_info();check(before_guard.status==0 and before_guard.scopes==0 and bind(f,'jp_frames_pinned_bytes',S)()==0,'Actor starts without caller reservations or texture preparation')
+            else:
+                check(bind(f,'jp_model_reserve',I,P)(C.byref(bound))==0 and bind(f,'jp_queue_reserve',I,U,U)(1,bound.translucent+shadow_bound)==0,'Actor reserves full original body plus bounded shadow before raw writers')
+                check(bind(f,'jp_frames_prepare_textures',I,P,U)(words,len(words))==0,'Actor frame retains every genuine body texture before drawing')
             setmatrix(None,camera);observation=Observation();code=scene(action_view.data,listing,frame,sloped,C.byref(observation))
             check(code==0 and observation.checks==8,'Original actor step renders genuine body and shadow '+str((frame,sloped))+' result '+str(code))
+            if automatic:
+                after_guard=guard_info();check(after_guard.status==0 and after_guard.scopes==0 and after_guard.raw_calls-before_guard.raw_calls==28,'Normal actor callback automatically validates/reserves all 28 body models')
+                check(bind(f,'jp_frames_pinned_bytes',S)()>688,'Normal actor callback automatically pins body and shadow texture payloads')
+            if capture_guard and not images:
+                # A late invalid producer follows a complete genuine actor.
+                # Its earlier packets must never become a partial GPU frame.
+                queued_before=[bind(f,'jp_queue_committed_bytes',S,U)(lane) for lane in (0,1)]
+                before_packets=[C.string_at(bind(f,'jp_queue_data',P,U)(lane),queued_before[lane]) for lane in (0,1)]
+                check(sum(queued_before)>0 and scope_begin()==0,'Actor late-failure probe starts after genuine geometry')
+                guarded_draw(1);check(scope_end()==103,'Actor late invalid model latches producer failure')
+                sentinel=Q(0x87654321);code=bind(f,'jp_frames_submit',I,P)(C.byref(sentinel))
+                check(code!=0 and sentinel.value==0x87654321,'Actual frame capture rejects prior valid packets after later actor failure')
+                check([bind(f,'jp_queue_committed_bytes',S,U)(lane) for lane in (0,1)]==queued_before,'Failed capture preserves recording for explicit caller retirement')
+                reset();bind(f,'jp_frames_clear_error',None)();guard_clear()
+                check(bind(f,'jp_frames_pinned_bytes',S)()==0 and bind(f,'jp_frames_orphaned_bytes',S)()==0,'Actor failed recording retirement releases every retained texture')
+                # The original GCC model drawer preserves MODULATE_ALPHA in
+                # the caller's context. Restore the complete frame-start words
+                # when retrying the same frame, rather than inheriting a later
+                # draw's state and changing the Easy shadow's shading mode.
+                check(bind(f,'jp_queue_set_context',I,U,P)(0,incoming_context)==0 and bind(f,'jp_queue_select_context',I,U)(0)==0,'Actor recovery restores caller frame-start context')
+                setmatrix(None,camera);code=scene(action_view.data,listing,frame,sloped,C.byref(observation))
+                for lane in (0,1):
+                    after_packets=C.string_at(bind(f,'jp_queue_data',P,U)(lane),bind(f,'jp_queue_committed_bytes',S,U)(lane))
+                    (d/('actor-before-rejection-'+str(lane)+'.bin')).write_bytes(before_packets[lane]);(d/('actor-after-recovery-'+str(lane)+'.bin')).write_bytes(after_packets)
+                check(code==0 and guard_info().status==0 and guard_info().scopes==0,'Actor redraw recovers after explicit failed-recording retirement')
+                check(heap()==before_heap,'Actor failed-recording recovery preserves complete task heap');capture_rejections.append({'kind':'late invalid model','queued_bytes':queued_before,'output_preserved':True,'textures_retired':True})
             check(heap()==before_heap,'Actor GPU recording survives destruction with full heap restored')
             check(bind(f,'jp_queue_status',I)()==0 and bind(f,'jp_render_state_check_guards',I)()==0,'Actor real body and shadow preserve queue/scratch guards')
             check(bind(present,'kmRender',U)()==0,'Actor genuine action submitted to native GPU');deadline=time.perf_counter()+10
@@ -161,7 +219,10 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None):
             check(bind(present,'kmFlipFrameBuffer',U)()==0,'Actor native frame presented');reset()
         check(len(set(pose_hashes))==3 and len({v['pixel_sha256'] for v in images})==3,'Actor genuine keyed motion and sloped-ground samples produce distinct poses and GPU images')
         check(canonical_hash()==canonical_before,'Actor drawing preserves every original canonical model record')
-        (d/'event_actor_gpu.json').write_text(json.dumps({'status':0,'images':images,'pose_sha256':pose_hashes,'canonical_model_sha256':canonical_before,'palette_sha256':hashlib.sha256(raw_palette).hexdigest(),'camera':list(camera),'depth_test':'GREATER reciprocal depth against zero clear','explicit_full_model_reservation':True,'actual_event_actor_step':True,'original_character_and_motion':True,'world_geometry':'synthetic flat/sloped floor; no stage module','playable':False},indent=2)+'\n')
+        if automatic:
+            reference=json.loads((Path(__file__).parents[1]/'analysis/jp_native_event_actor_verification.json').read_bytes())['GPU']['images']
+            check([v['pixel_sha256'] for v in images]==[v['pixel_sha256'] for v in reference],'Automatic native model guards preserve every reference GPU pixel in all three samples')
+        (d/'event_actor_gpu.json').write_text(json.dumps({'status':0,'images':images,'pose_sha256':pose_hashes,'canonical_model_sha256':canonical_before,'palette_sha256':hashlib.sha256(raw_palette).hexdigest(),'camera':list(camera),'depth_test':'GREATER reciprocal depth against zero clear','explicit_full_model_reservation':not automatic,'automatic_actor_model_guard':automatic,'actor_frame_capture_guard':capture_guard,'capture_rejection_tests':capture_rejections,'guard':{n:getattr(guard_info(),n) for n,_ in GuardInfo._fields_} if automatic else None,'actual_event_actor_step':True,'original_character_and_motion':True,'world_geometry':'synthetic flat/sloped floor; no stage module','playable':False},indent=2)+'\n')
     finally:
         if trace is not None:bind(trace,'jp_fault_trace_end',None)()
         callback.value=saved_callback;reset()

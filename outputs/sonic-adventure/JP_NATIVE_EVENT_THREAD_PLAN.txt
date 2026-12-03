@@ -774,3 +774,67 @@ script-side setup and lifetime, then qualify a complete event/stage transition
 with automatic rendering bounds and original cleanup. Estimate remains 10%;
 Japanese source baseline verified, native gameplay incomplete, English/later
 platforms pending. Goal stays active; use Sol High for the next integration.
+
+Normal event_actor_step now enters an authored automatic render scope while
+retaining the original actor numerical body. The original factory points to
+that wrapper. Inside actor scopes, draw_model/nested/unculled use the live
+compiled model owner's typed spans before dereference, existing content
+preflight, per-model queue reservation and frame texture preparation. Original
+GCC model arithmetic and actor arithmetic are unchanged; private entry renames
+provide routing. Outside actor scopes, existing model paths remain unchanged.
+A fixed-capacity sorted catalog is cached by motion-owner generation. It has
+2207 validated regions in the qualified common model bank; all ownership stays
+with the existing module/motion/texture/frame services. No new heap owner.
+The test no longer reserves a whole character or prepares body textures before
+the actor call. Native wrapper dispatches all 28 body models in each of three
+genuine Sonic samples; 84 raw calls, 85 original skips, three invalid probes,
+one catalog build, zero active scopes/errors at completion. Unknown model,
+unknown point span and mesh-count overflow reject without packet changes.
+Full initialized-game regression: 3921 checks. Every GPU pixel matches the
+previous explicitly prepared actor reference in all three samples (1003
+triangles each). Actor guard LLVM has zero native FP operations/conversions.
+Baseline: work/sonic-adventure/jp-native-actor-render-v5; next links must use
+actor_render_build.command. Evidence: analysis/jp_native_actor_render_verification.json.
+Screenshots remain private under runtime-v2/sonic-event-actor-*.png. Public
+authored support build payload is unchanged; combined game modules stay private.
+Remaining production work: event/script-side action and model lifetime binding;
+frame-dispatch handling of a failed later model (earlier packets remain caller
+owned); scoped stage/dynamic/morphed geometry regions; transitions that exercise
+catalog generation and task/resource cleanup. Original factory allocation
+failures and player welding remain unqualified here. Current common actor
+rendering scope is not a complete stage/player/event port. Estimate stays 10%;
+JP source baseline verified, native gameplay incomplete, English/later platforms
+pending. Goal active; continue Sol High for script/dispatcher integration.
+
+Actor failure status now gates the actual jp_frames_submit entry used by the
+native presentation service. It rejects active actor scopes and latched actor
+producer failures before creating a frame or changing its output ID. One queue
+owner remains; its existing capture is renamed privately and reached only after
+this check. Original numerical and data bodies are unchanged. Capture guard
+LLVM has zero native FP operations/conversions.
+Full initialized-game regression: 3936 checks. An active-scope capture rejects
+without output mutation. A late invalid model after real Sonic geometry leaves
+47520 bytes of valid earlier recording; capture refuses that partial frame.
+Explicit caller reset retires every retained texture, clears provider/actor
+errors and restores the caller's frame-start context. Redraw then matches every
+GPU pixel in all three earlier references (1003 triangles each). Initial retry
+inherited the original GCC drawer's MODULATE_ALPHA bits in the shadow header;
+packet evidence isolated the state difference, and explicit caller context
+restoration preserves original shading semantics. No color-mode code changed.
+The actor wrapper handles 112 raw model calls in the final recovery suite, 85
+original skips, four rejected model/span probes, 2207 catalog regions, and no
+leaked scopes or errors. The test does not pre-reserve/pre-pin a whole character.
+Current private baseline: work/sonic-adventure/jp-native-actor-capture-v1; next
+links must use actor_capture_build.command. Evidence:
+analysis/jp_native_actor_capture_verification.json. The earlier 3921-check proof
+and all five corresponding source files are preserved at recorded hashes under
+jp-native-actor-render-v5/proof-source-snapshot. Final images/dumps stay private
+under runtime-v4. Public support build payload remains unchanged.
+Remaining: integrate original event/script actor setup and long-lived action/
+model resource ownership, add stage/dynamic/morphed data regions, and qualify
+real owner-generation and stage/task transitions. Capture now rejects partial
+frames automatically, but the controller must still choose error/recovery UI
+policy; the fixture is not a general gameplay rollback. Original allocation
+failures and player welds remain unqualified. Estimate 10%; JP baseline verified,
+native gameplay incomplete, English/later platforms pending. Keep goal active;
+Sol High remains suitable for event/script and asset-lifetime integration.
