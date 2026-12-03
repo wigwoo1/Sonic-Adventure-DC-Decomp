@@ -1,8 +1,8 @@
 #ifndef JP_NATIVE_EASY_EMIT_H
 #define JP_NATIVE_EASY_EMIT_H
+#include <ninja.h>
 #include <stdint.h>
 #include <stddef.h>
-#include <ninja.h>
 struct jp_easy_projected_point { float x,y,reciprocal_z,intensity; };
 struct jp_easy_projection { float x,y,center_x,center_y; };
 /* Borrowed spans must describe live, nonoverlapping caller storage. Output

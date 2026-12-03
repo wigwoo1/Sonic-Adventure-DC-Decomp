@@ -611,3 +611,32 @@ material entry, canonical shadow asset provenance, actor create/step integration
 textured GPU cases and original SH-4 comparison. Simple was not substituted.
 Estimate 10%; goal active. Continue Sol Extra High for the remaining Easy model
 pipeline and shadow integration, then reassess lower effort after verification.
+
+Easy projection/lighting value port now verified against whole original calls.
+The native work ABI is 80 bytes; original LP32 work is 56. Light transformation
+retains the assembly's matrix-column FIPR path, negative diffuse multiplication,
+ambient clamp, FTRV projection, ordered RZ scalar operations and nonpositive-depth
+count. Native output uses one checked caller span instead of cache/SQ aliases.
+Header include order was corrected for SDK/host NULL macro compatibility and
+the Easy packet foundation rebuilt as jp-native-easy-emit-v4 before linking.
+Native projection has zero native FP arithmetic in LLVM. A 1697-check comparison
+passes 240 whole original Japanese njEasyCalcModel calls: three matrices, four
+light/projection configurations, five point counts, two queue alignments and
+both FPU banks. All meaningful output bits and behind counts match. Actual
+Windows guard pages prove exact input spans; invalid calls preserve caller data.
+Original PREF/OCBI writes were observed; the native path deliberately avoids
+odd-record cache-line tail overwrites and hardware effects. Zero count is a safe
+native extension of the SDK's positive-count precondition.
+The initialized-game projection-to-packet-to-GPU fixture passes 3400 regression
+checks and matches 298411 compared pixels with zero mismatches. The clipped
+fixture now includes a negative view-depth corner; the original behind count
+selects the near writer automatically. Screenshot is local runtime-v1/
+easy-projected-packet-gpu.png. This is synthetic geometry, not a game scene.
+Baseline: work/sonic-adventure/jp-native-easy-projection-v2. Next links must use
+easy_projection_build.command. Evidence:
+analysis/jp_native_easy_projection_verification.json. Estimate 10%; goal active.
+Remaining Easy work: bounded full model/material entry, source-backed model spans,
+texture selection/retention, actual shadow asset owner and actor create/step.
+Singular-depth nonfinite projection values still reject at packet drawing.
+Sol High is suitable for the next integration now the math and packet cores
+are verified; switch down from Extra High while keeping the goal active.

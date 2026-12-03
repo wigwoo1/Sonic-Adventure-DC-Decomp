@@ -54,6 +54,7 @@ def main():
     ap.add_argument('--collision-records',action='store_true')
     ap.add_argument('--easy-emit',action='store_true')
     ap.add_argument('--easy-emit-gpu',action='store_true')
+    ap.add_argument('--easy-projection',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -496,7 +497,7 @@ def main():
             verify(f,d,check)
         if a.easy_emit_gpu:
             from verify_native_easy_emit_gpu import verify_in_game
-            verify_in_game(b,f,present,window,d,check)
+            verify_in_game(b,f,present,window,d,check,use_projection=a.easy_projection)
         if a.bitmap_cancel:
             from verify_native_bitmap_cancel_runtime import verify_in_game
             verify_in_game(f,d,check)

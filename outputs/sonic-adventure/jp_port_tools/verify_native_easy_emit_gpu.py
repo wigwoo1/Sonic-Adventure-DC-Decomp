@@ -7,10 +7,13 @@ from native_gpu_test_support import Failure
 from native_present_test_support import Info
 from verify_native_gpu import png
 I=C.c_int32;U=C.c_uint32;P=C.c_void_p;S=C.c_size_t;F=C.c_float
-def verify_in_game(b,f,present,window,d,check):
+def verify_in_game(b,f,present,window,d,check,use_projection=False):
     gpu=C.CDLL(b['GPU_DLL']);current=P.in_dll(f,'_nj_current_ctx_');saved=current.value
     context=(U*4)();check(bind(f,'jp_queue_get_context',I,U,P)(0,context)==0,'Easy GPU context snapshot')
-    observations=[];groups=[]
+    observations=[];groups=[];saved_matrix=None
+    if use_projection:
+        saved_matrix=(F*16)();bind(f,'njGetMatrix',None,P)(saved_matrix)
+        bind(f,'njSetMatrix',None,P,P)(None,(F*16)(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1))
     emit=bind(f,'jp_easy_emit_mesh',I,P,S,S,P,S,I,I,P,P,S,P)
     try:
         bind(f,'njFogDisable',None)();bind(f,'njSetBackColor',None,U,U,U)(0xff000000,0xff000000,0xff000000)
@@ -19,10 +22,19 @@ def verify_in_game(b,f,present,window,d,check):
         context_words=(U*4)(0x8000000a,0xe0800000,0x20800000,0)
         check(bind(f,'jp_queue_set_context',I,U,P)(0,context_words)==0 and bind(f,'jp_queue_select_context',I,U)(0)==0,'Easy GPU selects owned native context')
         direct=[(100,100,.5,1),(100,300,.5,1),(300,100,.5,1)]
-        clipped=[(320,320,2,1),(320,100,.5,1),(540,320,.5,1)]
+        clipped=[(320,320,-2 if use_projection else 2,1),(320,100,.5,1),(540,320,.5,1)]
         for name,coords,near,color in [('direct',direct,0,(1,1,0,0)),('near',clipped,1,(1,0,1,0))]:
             pts=(Point*3)(*(Point(*p) for p in coords));indices=(C.c_int16*3)(0,1,2);mesh=Mesh(0,1,indices)
             packets=C.create_string_buffer(128);written=S();projection=Projection(1,1,0,0)
+            if use_projection:
+                from verify_native_easy_projection import Work
+                camera=(F*9)(*(v for x,y,q,a in coords for v in (x/q,y/q,1/q)))
+                normals=(F*9)(0,0,1,0,0,1,0,0,1)
+                work=Work((F*3)(0,0,-1),-1,3,C.addressof(pts),C.addressof(camera),C.addressof(normals),0,1,1,0,0,C.addressof(pts));behind=I()
+                check(bind(f,'jp_easy_project',I,P,S,S,S,P)(C.byref(work),C.sizeof(pts),3,3,C.byref(behind))==0,'Easy GPU native camera projection and lighting '+name)
+                check(behind.value==(1 if near else 0),'Easy GPU original behind count selects clipping '+name)
+                check(all(tuple(getattr(pt,n) for n in ('x','y','reciprocal_z','intensity'))==want for pt,want in zip(pts,coords)),'Easy GPU projected lit records match geometry '+name)
+                near=int(behind.value>0)
             check(emit(C.byref(mesh),3,0,pts,3,0,near,C.byref(projection),packets,128,C.byref(written))==0,'Easy original GPU packet emission '+name)
             check(bind(f,'jp_queue_reserve',I,U,U)(0,1+written.value//32)==0,'Easy GPU reserves complete packet bound '+name)
             bind(f,'njGetkmPointer',None)();bind(f,'njSetkmColorMode',None,U)(0x00080022)
@@ -62,10 +74,11 @@ def verify_in_game(b,f,present,window,d,check):
                 if edge:continue
                 got=raw[(y*640+x)*4:(y*640+x)*4+3];compared+=1;lit+=any(got)
                 mismatches+=max(abs(a-b) for a,b in zip(got,want))>1
-        png(d/'easy-native-packet-gpu.png',640,480,raw)
-        (d/'easy_emit_gpu.json').write_text(json.dumps(dict(observations=observations,pixels_compared=compared,colored_pixels=lit,mismatched_pixels=mismatches,pixel_sha256=hashlib.sha256(raw).hexdigest(),synthetic_only=True,actor_shadows_verified=False),indent=2)+'\n')
+        png(d/('easy-projected-packet-gpu.png' if use_projection else 'easy-native-packet-gpu.png'),640,480,raw)
+        (d/'easy_emit_gpu.json').write_text(json.dumps(dict(observations=observations,pixels_compared=compared,colored_pixels=lit,mismatched_pixels=mismatches,pixel_sha256=hashlib.sha256(raw).hexdigest(),synthetic_only=True,native_projection_and_lighting=use_projection,actor_shadows_verified=False),indent=2)+'\n')
         check(compared>290000 and lit>20000 and mismatches==0,'Easy GPU pixels match independent clipped geometry')
         check(bind(present,'kmFlipFrameBuffer',U)()==0,'Easy GPU frame presented');bind(present,'kmResetPointer',None)()
     finally:
+        if saved_matrix is not None:bind(f,'njSetMatrix',None,P,P)(None,saved_matrix)
         bind(f,'jp_queue_set_context',I,U,P)(0,context);current.value=saved
         bind(f,'njGetkmPointer',None)();bind(f,'njFogEnable',None)();bind(f,'njSetBackColor',None,U,U,U)(0,0,0)
