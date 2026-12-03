@@ -109,3 +109,24 @@ runs child destructor before parent exactly once. Native v4 suite passes.
 Evidence: analysis/jp_native_scheduler_insertion_verification.json. Game ABI,
 heap/lifetime integration and replacement allocation failure remain pending.
 Overall estimate remains 10%.
+
+Correction to v4 insertion qualification (v5): original thread_root is a
+sentinel in the top-level sibling ring. Inserting before the first top-level
+thread therefore becomes first (trace 51234). Only child rings preserve their
+selected head (trace 12345). Native implementation and tests now distinguish
+these cases. Both pass alongside restart/cancellation/cleanup regressions.
+Historical v4 proof is retained, but its blanket unchanged-head claim is
+superseded by analysis/jp_native_scheduler_ring_correction_verification.json.
+Original thread.c bytes checked against the pinned upstream commit.
+Game ABI integration still needs separate root-child and root-sibling rings;
+the native API currently exposes only the latter plus non-root children.
+Overall estimate remains 10%; no playable port or event integration claimed.
+
+V6 adds the original root's separate child ring. Root children and descendants
+run before top-level siblings on each root yield; insertion into root children
+preserves their selected first child. Three traversal passes (12345 each),
+child-first completion order (21345), and zero outstanding allocations pass.
+The root-child API gap noted for v5 is now addressed. Game-facing wrappers,
+original heap binding and actual stage/event integration remain pending.
+Evidence: analysis/jp_native_scheduler_root_children_verification.json.
+Whole-project estimate remains 10%.

@@ -1,0 +1,43 @@
+{
+  "status": "scheduler_root_and_child_insertion_distinction_verified",
+  "compile_command": [
+    "C:\\Program Files (x86)\\Microsoft Visual Studio\\18\\BuildTools\\VC\\Tools\\Llvm\\x64\\bin\\clang.exe",
+    "--target=x86_64-pc-windows-msvc",
+    "-std=c17",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\outputs\\sonic-adventure\\native\\jp_native_context_win32.c",
+    "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\outputs\\sonic-adventure\\native\\jp_native_scheduler.c",
+    "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\outputs\\sonic-adventure\\native\\test_native_scheduler.c",
+    "-o",
+    "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-scheduler-v5\\context_test.exe"
+  ],
+  "build_exit": 0,
+  "runtime_exit": 0,
+  "runtime_output": "VERIFIED: distinct root/child insertion, child-preserving restart, cancellation, cleanup",
+  "compiler_sha256": "4b0a905d901d2dd9f0fd034c9c4b91ae9e1fd9ab29dc3a29b022b044e8b7ba44",
+  "source_sha256": {
+    "jp_native_context_win32.c": "ce404a4a7ec569999a8b77b8c2e86f54fba9650bed16e80229a8979d766db295",
+    "jp_native_scheduler.c": "c0934140f9be3552c76fd80cc90c7ebf2ecce402e4b3bb2e12b09072a2c2b334",
+    "test_native_scheduler.c": "e5ccc8e0f4424f05fd0e100ee0256ca365f70c5efc051de6c7b01566e36ad64d",
+    "jp_native_context.h": "2516b4d8a016fd65505b6540e184039629ef4138e80cd3a94cccd92a09c7dfd7",
+    "jp_native_scheduler.h": "cdb1b7dd2a8340b7d0027d7a46172aa8d96a71cd813d5232607595e9eb35bebc"
+  },
+  "executable_sha256": "0a0286ba61f7e2c279207b4c2b49229bf9b8a0463638a3a53d263c8f87abfdbf",
+  "game_scheduler_integrated": false,
+  "overall_completion_percent": 10,
+  "reference_source_sha256": "fae6b29696e0237f3ad426a913eb0a1c3f49403b48728c3e880781897e14312a",
+  "reference_revision": "25a3d3154dbe657325e97dbe8c5291086f6af5c0",
+  "correction": "v4 incorrectly treated insertion before the first root-level thread as appending. Original root sentinel makes that insertion first; child ring selected head stays unchanged.",
+  "expected_traces": {
+    "root_insertion": "51234",
+    "child_insertion": "12345"
+  },
+  "limitations": [
+    "Game ABI and heap/lifecycle integration pending.",
+    "Separate root children and root sibling rings are not yet exposed by the native API.",
+    "Replacement context allocation failure not yet injected."
+  ]
+}
