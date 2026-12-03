@@ -543,3 +543,23 @@ use event_draw_bridge_build.command. Evidence:
 analysis/jp_native_event_draw_bridge_verification.json. Estimate 10%; goal active.
 Continue Sol High with original actor create/step dependencies and real model
 rendering; preserve the shared state owners established by the combined bundle.
+
+Original collision_set_radius/init/reset/register/clear_lists now link into the
+combined runtime. The existing task collision_free remains the sole cleanup
+owner. edit_mode imports the actual game-sound DLL storage rather than adding
+a second variable; frame_redrawing reuses the existing presentation owner.
+Collision lists/counts and debug_hidden are extracted original declarations
+in the new collision owner; future stage/collision code must share them.
+Native njMemCopy supplies positive-count forward byte-copy semantics, including
+overlap. Nonpositive counts return safely instead of the original count-wrap
+overrun; no equivalence is claimed for those invalid SDK inputs.
+Seventeen assertions repeat three times within one initialized-game regression:
+record/shape ownership, radius calculations, editor/redraw suppression, hit
+reset, object/player registration, capacity 512/full-list behavior and cleanup.
+Both measured heap values restore; the full regression passes 2867 labels.
+Current baseline: work/sonic-adventure/jp-native-collision-records-v2. Use
+collision_records_build.command for subsequent links. Evidence:
+analysis/jp_native_collision_records_verification.json. Estimate 10%; goal active.
+Next: original actor create/step with genuine shadow rendering dependency.
+Collision response, allocator exhaustion, other kinds, full actor update and
+production gameplay remain unfinished. Continue Sol High for this integration.

@@ -51,6 +51,7 @@ def main():
     ap.add_argument('--event-paths',action='store_true')
     ap.add_argument('--event-mouth',action='store_true')
     ap.add_argument('--event-draw',action='store_true')
+    ap.add_argument('--collision-records',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -477,6 +478,17 @@ def main():
                 check(code==0,'original motion draw connected queue fixture '+str(i)+' result '+str(code))
                 check(count()==9,'original motion draw fixture completes all cases '+str(i))
                 check(draw_heap()==before,'original motion draw queue and task destruction restore heap '+str(i))
+        if a.collision_records:
+            probe=bind(f,'jp_test_collision_records',I);count=bind(f,'jp_test_collision_records_checks',I)
+            stats=bind(f,'jp_heap_statistics',None,P,P)
+            def collision_heap():
+                total=I();largest=I();stats(C.byref(total),C.byref(largest));return total.value,largest.value
+            before=collision_heap()
+            for i in range(3):
+                code=probe()
+                check(code==0,'original collision record and registration fixture '+str(i)+' result '+str(code))
+                check(count()==17,'original collision fixture completes all cases '+str(i))
+                check(collision_heap()==before,'original collision task destruction restores heap '+str(i))
         if a.bitmap_cancel:
             from verify_native_bitmap_cancel_runtime import verify_in_game
             verify_in_game(f,d,check)
