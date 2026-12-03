@@ -1,0 +1,127 @@
+Original act-lighting initialization, disc/card loading and light ownership
+Qualified 2026-12-03.
+
+Status: VERIFIED for this integration milestone. Whole project approximately
+10% of weighted milestones; goal active. Japanese matching/GCC baselines remain
+verified. Complete native gameplay, English integration, enhancements, VMU game
+features and later platforms remain unfinished. No playable PC executable.
+
+The original light_load_act now loads and initializes the act's lighting using
+the existing native stage, input, GDFS, VMU and renderer owners. Five public
+original helpers and two private card readers are recovered. They select the
+current stage/act, try card lighting when enabled, otherwise initialize defaults
+and read disc sources/palettes, construct the real main Ninja light and apply
+the original directional/model/Easy-light settings. light_editor_init calls
+that same initializer. The original game bodies remain pinned external source
+at revision 25a3d3154dbe657325e97dbe8c5291086f6af5c0.
+
+SDK creation and shared state
+An authored typed native contract implements the complete njCreateLight
+assembly behavior and its specular power steps. The original njDeleteLight
+body removes the first matching light and shifts the remaining live entries.
+Both use the existing single Ninja control/material owners. Valid capacity,
+duplicate entries and original trailing-pointer retention are preserved.
+Creation initializes the actual light fields, matrix, colors, ranges, cone,
+material exponent and derived rate. Its default alpha is zero, and fields the
+original leaves alone remain untouched. Corrupt negative native control counts
+are rejected before an out-of-bounds write. The SDK borrows light pointers;
+callers must retain their records until deletion or system reset.
+
+The original camera/light translation unit and original card translation unit
+are extended in place. Existing card code is preserved as an exact source
+prefix. The same private card_buffer and already qualified safe card_find_file
+are reused, with actual callbacks and server progress. The renderer's existing
+draw_colors union supplies palette/unlit-offset storage; it is not duplicated.
+The previously qualified grouped sources_file and light_ry/light_rz aliases
+remain unchanged. A small import library binds four required functions in the
+hash-checked existing GDFS DLL; no filesystem replacement or success stub is
+introduced. All twenty-two other runtime DLLs retain their hashes.
+
+The combined act owner routes sixteen floating operators and four angle
+conversions through qualified RZ/DN1 services. Shipped decimal constants 0.1F,
+1.44F and 0.8F are validated against actual MOVA pool words and spelled exactly
+in private generated C. Native light creation likewise uses original literal
+words and existing numerical helpers. There are zero residual native floating
+arithmetic/comparison/conversion operations in the new creation and act units.
+
+Verification
+- 8,203 checks across 1,940 complete original instruction calls qualify light
+  creation, deletion and power steps. Counts 0, 1, 15, 31, 32 and 33; six light
+  types; exponent steps/fractional input; both original FPU banks; full native
+  pointer translations; complete light/control records and guards are covered.
+  Duplicate deletion and retained trailing pointers match the original.
+- 7,171 comparison checks across 768 whole original camera/light calls pass
+  against the final act-lighting build. No game/SDK dependency bodies are hooked.
+  Numeric services remain models, not new hardware measurements.
+- 5,370 initialized-game checks pass. Actual native GDFS reads all 158 supplied
+  lighting files: 152 B variants through stage/act readers and six named Mystic
+  Ruins day/evening/night files through the original generic reader. Complete
+  sector padding and untouched destination tails match independent disc reads.
+  All source reads fit 5,712 bytes; palette reads fit the actual 24,576-byte
+  palette/offset owner. PL_9MB's act label follows original act + '0' encoding.
+- Missing-act fallback to act zero, missing-disc defaults, actual beach-light
+  initialization, editor closure and main-light registration are checked.
+- A fresh private test VMU is formatted/remounted using the real SDK. Qualified
+  original backup envelopes and the real filesystem store source/palette files.
+  The actual card readers/act initializer consume them; missing-card names and
+  documented partial-palette behavior are checked. User media is not modified.
+- Three camera-driven Sonic frames now use actual light_load_act/GDFS and main
+  light creation before original camera_apply_view/light_apply. These and the
+  three older reference images retain every previous pixel. Shared lighting,
+  palette/control, stage, stack and camera fixture state is restored. All
+  actual lighting disc handles/requests retire. Terminal kmRender error
+  notification and normal initialized-parent shutdown still pass.
+
+The final link retains 257 input objects and replaces the two extended owner
+objects; their historical objects/source/proofs remain preserved. Twenty-two
+single-provider checks pass. Compilation/linking has zero diagnostic bytes.
+See analysis/jp_native_act_lighting_verification.json for source/binary/result
+hashes, creator and camera component proofs, file inventory and limits.
+
+Original card behavior retained
+The palette reader requests 18 blocks but copies six full palettes, so its
+last 3,712 palette bytes come from prior card_buffer contents. This is defined
+within the owned native buffer and is observed using actual private card data.
+The malformed SONI0ADV card fallback is also retained and reports missing file.
+These are original behaviors, not newly corrected card-editor semantics.
+The existing card-find safeguards avoid the original empty-directory undefined
+read and are reused without another copy of that helper or buffer.
+
+Limits
+This qualifies act-light loading and initialization, not complete stage/camera
+task or gameplay execution. Camera pose fitting and the synthetic test floor
+remain fixture setup. Real stage mode/collision tables, stage lifecycles and
+dynamic event-module camera lifetimes still need integration. General point-
+light queue/rendering is unfinished in the existing upstream GCC renderer.
+The generic original disc reader still requires a caller-owned sector-rounded
+buffer and preserves its unchecked read-result behavior. All supplied lighting
+files fit the actual owners; arbitrary replacement files are not qualified.
+Reference numeric checks do not establish all inputs, native FPSCR/traps or
+new physical-console measurements.
+
+Private qualified build: work/sonic-adventure/jp-native-act-lighting-v8
+Current Frame link recipe: act_lighting_build.command. Build metadata is
+immutable build-time evidence; the separate analysis report records completed
+runtime qualification. Earlier public verifiers have historical source copies
+under the preceding camera-lighting build's proof-source-snapshot directory.
+
+Reproduction (workspace root, PowerShell; existing private baselines required):
+python -B outputs/sonic-adventure/jp_port_tools/build_native_light_create.py --workspace . --baseline work/sonic-adventure/jp-native-camera-lighting-v7 --output work/sonic-adventure/jp-native-light-create-NEW
+python -B outputs/sonic-adventure/jp_port_tools/build_native_act_lighting.py --workspace . --baseline work/sonic-adventure/jp-native-light-create-NEW --output work/sonic-adventure/jp-native-act-lighting-NEW
+
+Run verify_native_light_create.py and verify_native_camera_lighting.py against
+the final new act-lighting build with --workspace, --build, --binary,
+--numeric-dll and separate fresh --output paths, as in previous component docs.
+The local JP 1ST_READ.BIN and qualified numeric DLL remain private inputs.
+Run verify_native_menu_entry.py with the complete prior regression flags,
+local track/assets/transition paths, --act-lighting and --camera-view-gpu.
+The runtime/act_lighting.json records real disc/card cases; runtime/camera-view
+contains actual local captures. No screenshots or retail data are published.
+
+Next: integrate real stage/camera-task creation, native mode/collision tables
+and event-module lifetimes toward complete scenes and original game-loop
+execution. Sol High suits this work; Luna Low suits routine docs/checks. No
+model escalation or goal pause was needed. Public changes contain authored
+tools/code, docs and verification evidence. Generated upstream bodies, combined
+game/data DLLs, retail inputs/assets and derived images remain private. Public
+support builds remain source-matched incomplete research artifacts.

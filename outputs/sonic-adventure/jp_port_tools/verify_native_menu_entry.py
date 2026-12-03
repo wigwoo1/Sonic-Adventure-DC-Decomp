@@ -71,6 +71,7 @@ def main():
     ap.add_argument('--camera-overrides',action='store_true')
     ap.add_argument('--event-camera',action='store_true')
     ap.add_argument('--camera-view-gpu',action='store_true')
+    ap.add_argument('--act-lighting',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -526,6 +527,9 @@ def main():
         if a.event_camera:
             from verify_native_event_camera import verify_in_game as verify_event_camera
             verify_event_camera(f,d,check)
+        if a.act_lighting:
+            from verify_native_act_lighting import verify_in_game as verify_act_lighting
+            verify_act_lighting(b,f,fs,d,a.track,check)
         if a.easy_emit_gpu:
             if a.easy_object:
                 from verify_native_easy_object import verify_in_game as verify_objects
@@ -540,7 +544,7 @@ def main():
             verify_actor_scene(b,f,present,window,d,a.track,check,a.native_trace,automatic=a.actor_auto_render,capture_guard=a.actor_capture_guard,script_assets=a.event_assets,event_capture=a.event_capture_guard)
             if a.camera_view_gpu:
                 camera_output=d/'camera-view';camera_output.mkdir()
-                verify_actor_scene(b,f,present,window,camera_output,a.track,check,a.native_trace,automatic=a.actor_auto_render,capture_guard=a.actor_capture_guard,script_assets=a.event_assets,event_capture=a.event_capture_guard,camera_view=True)
+                verify_actor_scene(b,f,present,window,camera_output,a.track,check,a.native_trace,automatic=a.actor_auto_render,capture_guard=a.actor_capture_guard,script_assets=a.event_assets,event_capture=a.event_capture_guard,camera_view=True,act_lighting=a.act_lighting)
         if a.bitmap_cancel:
             from verify_native_bitmap_cancel_runtime import verify_in_game
             verify_in_game(f,d,check)

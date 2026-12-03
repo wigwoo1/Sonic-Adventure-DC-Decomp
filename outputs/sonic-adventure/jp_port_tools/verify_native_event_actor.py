@@ -17,7 +17,7 @@ def verify_in_game(f,d,check):
         check(heap()==before,'Original actor destruction restores full heap and largest block '+str(repeat))
     (d/'event_actor.json').write_text(json.dumps({'status':0,'checks_per_probe':counts,'heap_baseline':before,'genuine_character_draw':False},indent=2)+'\n')
 
-def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=False,capture_guard=False,script_assets=False,event_capture=False,camera_view=False):
+def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=False,capture_guard=False,script_assets=False,event_capture=False,camera_view=False,act_lighting=False):
     from verify_native_motion_store import View,Info as MotionInfo
     from verify_native_motion_data import Entry
     from verify_native_easy_object import Object
@@ -81,6 +81,8 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
             arena=C.string_at(owners['_nj_base_matrix_ptr_'].value,I.in_dll(f,'_max_stack_size_').value*64),
             records={n:bytes((C.c_ubyte*size).in_dll(f,n)) for n,size in [('view',120),('_nj_view_matrix_',64),('_nj_camera_matrix_',64),('camera_control_record',bind(f,'jp_test_camera_record_bytes',U,U)(0))]},
             action_state=I.in_dll(f,'camera_action_state').value,action_frame=F.in_dll(f,'camera_action_frame').value)
+        if act_lighting:
+            camera_saved['light_control']=bytes((C.c_ubyte*264).in_dll(f,'_nj_light_control_'));camera_saved['editor']=I.in_dll(f,'light_editor_mode').value
     floats={n:F.in_dll(f,n) for n in ('_nj_scr_aspect_x_','_nj_scr_aspect_y_','port_draw_aspect','port_view_aspect','_nj_near_clip_','_nj_far_clip_')};saved_floats={n:v.value for n,v in floats.items()}
     step=I.in_dll(f,'frame_step');later=I.in_dll(f,'frame_later_draws');saved_phase=step.value,later.value
     callback=P.in_dll(f,'_nj_motion_callback_');saved_callback=callback.value;current_ctx=P.in_dll(f,'_nj_current_ctx_');saved_context=current_ctx.value
@@ -122,10 +124,20 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
         if camera_view:
             fad,count,isdir=disc.files()['SL_10B.BIN'];check(not isdir and 0x5c0<=count<=0x1650,'Camera scene reads original local stage lighting file within shared owner')
             raw_sources=disc.sectors(fad,(count+2047)//2048);check(len(raw_sources)<=0x1650,'Sector-rounded lighting file fits original grouped source record')
-            grouped=(C.c_ubyte*0x1650).in_dll(f,'sources_file');C.memmove(grouped,raw_sources,len(raw_sources))
-            ry,rz=struct.unpack_from('<ii',raw_sources,0x5a0);r,g,blue,specular,diffuse,ambient=struct.unpack_from('<6f',raw_sources,0x5a8)
-            bind(f,'jp_test_camera_light_seed',None,I,I,P)(ry,rz,(F*6)(specular,diffuse,ambient,r,g,blue))
-        disc.f.close();C.memmove(palette,raw_palette,len(raw_palette))
+            grouped=(C.c_ubyte*0x1650).in_dll(f,'sources_file')
+            if act_lighting:
+                stage=C.c_int16.in_dll(f,'stage_current');act=C.c_int16.in_dll(f,'act_current');disabled=I.in_dll(f,'save_disabled');saved_act=(stage.value,act.value,disabled.value)
+                control=(C.c_ubyte*264).in_dll(f,'_nj_light_control_');count=I.from_buffer(control,256).value
+                try:
+                    stage.value=1;act.value=0;disabled.value=1;bind(f,'light_load_act',None)()
+                    check(bytes(grouped)[:len(raw_sources)]==raw_sources and C.string_at(palette,len(raw_palette))==raw_palette,'Original act loader supplies scene source lighting and palette through actual GDFS')
+                    check(I.from_buffer(control,256).value==count+1 and (P*32).from_buffer(control)[count]==bind(f,'jp_test_act_light_main',P)(),'Original act loader creates/registers actual scene main light')
+                finally:stage.value,act.value,disabled.value=saved_act
+            else:
+                C.memmove(grouped,raw_sources,len(raw_sources));ry,rz=struct.unpack_from('<ii',raw_sources,0x5a0);r,g,blue,specular,diffuse,ambient=struct.unpack_from('<6f',raw_sources,0x5a8)
+                bind(f,'jp_test_camera_light_seed',None,I,I,P)(ry,rz,(F*6)(specular,diffuse,ambient,r,g,blue))
+        disc.f.close()
+        if not act_lighting:C.memmove(palette,raw_palette,len(raw_palette))
         screen[:]=[500,640,480,320,240]
         for n in floats:floats[n].value=1 if 'aspect' in n else 1 if 'near' in n else 10000
         bind(f,'draw_model_init',None)();bind(f,'draw_set_light',None,F,F,F)(.866025,-.6,0)
@@ -277,7 +289,7 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
             check([v['pixel_sha256'] for v in images]==[v['pixel_sha256'] for v in reference],'Automatic native model guards preserve every reference GPU pixel in all three samples')
         (d/'event_actor_gpu.json').write_text(json.dumps({'status':0,'images':images,'pose_sha256':pose_hashes,'canonical_model_sha256':canonical_before,'palette_sha256':hashlib.sha256(raw_palette).hexdigest(),'camera':list(camera),'depth_test':'GREATER reciprocal depth against zero clear','explicit_full_model_reservation':not automatic,'automatic_actor_model_guard':automatic,'actor_frame_capture_guard':capture_guard,'automatic_script_asset_ownership':script_assets,'source_retirements_before_GPU':source_retirements,'capture_rejection_tests':capture_rejections,'guard':{n:getattr(guard_info(),n) for n,_ in GuardInfo._fields_} if automatic else None,'actual_event_actor_step':True,'original_character_and_motion':True,'world_geometry':'synthetic flat/sloped floor; no stage module','playable':False},indent=2)+'\n')
         if camera_view:
-            report=json.loads((d/'event_actor_gpu.json').read_bytes());report.update(camera_pipeline='original_camera_apply_view_and_light_apply',source_lighting_sha256=hashlib.sha256(raw_sources).hexdigest(),camera_position=list(camera_position),camera_angles=list(camera_angles),full_light_initialization_or_point_light_rendering_verified=False)
+            report=json.loads((d/'event_actor_gpu.json').read_bytes());report.update(camera_pipeline='original_camera_apply_view_and_light_apply',source_lighting_sha256=hashlib.sha256(raw_sources).hexdigest(),camera_position=list(camera_position),camera_angles=list(camera_angles),full_light_initialization_or_point_light_rendering_verified=False,original_light_load_act_and_real_GDFS_and_main_creation=act_lighting)
             (d/'event_actor_gpu.json').write_text(json.dumps(report,indent=2)+'\n')
     finally:
         if trace is not None:bind(trace,'jp_fault_trace_end',None)()
@@ -287,6 +299,8 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
         if model_view.token:release(model_view.token)
         if character_lease:bind(f,'jp_character_textures_release',I,U)(0)
         if camera_saved:
+            if act_lighting:
+                C.memmove((C.c_ubyte*264).in_dll(f,'_nj_light_control_'),camera_saved['light_control'],264);I.in_dll(f,'light_editor_mode').value=camera_saved['editor']
             bind(f,'jp_test_camera_light_restore',None,P)(camera_saved['light'])
             C.memmove(camera_saved['pointers']['_nj_base_matrix_ptr_'],camera_saved['arena'],len(camera_saved['arena']))
             for n,value in camera_saved['pointers'].items():P.in_dll(f,n).value=value
@@ -301,6 +315,7 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
     if camera_saved:
         restored=(C.c_ubyte*len(camera_saved['light']))();bind(f,'jp_test_camera_light_save',None,P)(restored)
         check(bytes(restored)==bytes(camera_saved['light']) and all(bytes((C.c_ubyte*len(raw)).in_dll(f,n))==raw for n,raw in camera_saved['records'].items()),'Camera renderer fixture restores whole lighting/file/view/control records')
+        if act_lighting:check(bytes((C.c_ubyte*264).in_dll(f,'_nj_light_control_'))==camera_saved['light_control'] and I.in_dll(f,'light_editor_mode').value==camera_saved['editor'],'Act-lit renderer restores actual Ninja light ownership and editor state')
         check(all(P.in_dll(f,n).value==value for n,value in camera_saved['pointers'].items()) and C.string_at(camera_saved['pointers']['_nj_base_matrix_ptr_'],len(camera_saved['arena']))==camera_saved['arena'] and I.in_dll(f,'_stack_size_').value==camera_saved['depth'] and I.in_dll(f,'_max_stack_size_').value==camera_saved['maximum'] and I.in_dll(f,'camera_action_state').value==camera_saved['action_state'] and F.in_dll(f,'camera_action_frame').value==camera_saved['action_frame'],'Camera renderer fixture restores actual stack arena, owner pointers and action state')
         report=json.loads((d/'event_actor_gpu.json').read_bytes());report['camera_and_light_state_restored']=True
         (d/'event_actor_gpu.json').write_text(json.dumps(report,indent=2)+'\n')
