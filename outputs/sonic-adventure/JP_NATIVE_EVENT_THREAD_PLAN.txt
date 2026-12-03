@@ -381,3 +381,16 @@ upload/repeated-release checks pass; combined runtime 2813 checks.
 Current coherent baseline: jp-native-bitmap-cancel-v1. Future links must use
 bitmap_cancel_build.command to retain the three replacement objects.
 Evidence: analysis/jp_native_bitmap_cancel_verification.json. Estimate 10%.
+
+Full-event frontier audit: original play.c compiles with GCC event-skip branches
+for inventory only: 91 referenced symbols, 61 found among current bundle exports,
+30 absent from export lookup (including ordinary C/compiler symbols). These are
+not routine-completion counts or proof of ABI compatibility. Fixed EVENT_MODULE
+address and pointer-narrowing sound IDs remain unsafe for native execution.
+Full event.c also compiles: 31 references cover actor collision/ground, motion
+drawing, math, player state and allocation. Next integration: original event
+work allocation and motion/path queues, then actor movement/draw dependencies.
+Preserve current cancellation baseline and reconcile overlapping globals and
+functions before integrating complete play.c. No placeholder callbacks added.
+Evidence: analysis/jp_native_event_control_dependency_audit.json and
+analysis/jp_native_event_actor_dependency_audit.json. Estimate remains 10%.
