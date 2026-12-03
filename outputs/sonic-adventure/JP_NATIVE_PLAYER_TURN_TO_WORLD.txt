@@ -1,7 +1,7 @@
 Japanese player_turn_to_world recovery
 ========================================
 
-Status: linked into a fresh native Frame research DLL; not runtime-qualified.
+Status: linked and runtime-checked against the native SDK operation sequence.
 This recovers one real Japanese camera/player dependency. It does not make the
 camera family, player controller, stage or game playable.
 
@@ -35,11 +35,15 @@ No stubs or force-unresolved flags were used. This is link-level evidence only.
 Not yet verified
 ----------------
 
-The helper has not yet been called in a native runtime test with initialized
-matrix-stack/XMTRX state. Rotation outputs, aliasing behavior, stack restoration
-and unchanged task state therefore remain to be qualified. No live camera task,
-player loop or stage-start sequence was run. Treat this DLL as an incomplete
-research artifact, not a playable build.
+The native helper passed 36 checks across seven angle/vector cases with an
+initialized matrix stack. Its exact vector output bits, in-place vector
+handling, unchanged task record, guards, active matrix owners, stack depth and
+complete stack effects match a direct call sequence through the native SDK
+rotation/vector services. The 32-bit angle fields at native task_work offset 32
+were checked against the existing ABI layout probe. This does not compare the
+whole routine instruction-by-instruction against the original SH-4 executable.
+No live camera task, player loop or stage-start sequence was run. Treat this
+DLL as an incomplete research artifact, not a playable build.
 
 Reproduce from the workspace root with a fresh output directory:
 
@@ -48,3 +52,7 @@ Reproduce from the workspace root with a fresh output directory:
 The authored source and this scope document are publishable. Generated game
 source, object files, DLLs, Japanese disc data and retail-derived resources stay
 private.
+
+Run the runtime check with the qualified local support runtime bundle:
+
+    python -B outputs/sonic-adventure/jp_port_tools/verify_native_player_turn_world.py --workspace . --build work/sonic-adventure/jp-native-player-turn-world-v6 --runtime-bundle work/sonic-adventure/jp-native-act-lighting-v8/runtime-bundle --output work/sonic-adventure/PLAYER_TURN_TO_WORLD_VERIFY

@@ -1380,10 +1380,12 @@ Sol High remains suitable for the next player/camera integration.
 Original player-to-world camera helper (2026-12-03)
 The pinned Japanese player_turn_to_world routine at 0x8c07d876 now compiles as
 an isolated authored object and links into a fresh Frame DLL while retaining
-the current native matrix/vector providers. A real camera-family linker audit
-has six missing providers, down from seven, with no stubs. Runtime execution
-with initialized matrix-stack/XMTRX state is not yet verified, and the camera
-task, player loop and complete stage startup remain unlinked. See
+the current native matrix/vector providers. Its initialized native runtime
+check passes 36 checks over seven cases, matching direct SDK sequence output
+bits, task state and complete matrix-stack effects. A real camera-family link
+audit has six missing providers, down from seven, with no stubs. The original
+SH-4 instruction sequence, camera task, player loop and complete stage startup
+remain unverified/unlinked. See
 JP_NATIVE_PLAYER_TURN_TO_WORLD.txt. Overall project remains approximately 10%;
 the Japanese source baseline is established, but native playability, English
 localization and later platforms remain unfinished. Luna Low is suitable for
