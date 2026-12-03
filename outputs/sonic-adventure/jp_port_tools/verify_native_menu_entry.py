@@ -47,6 +47,7 @@ def main():
     ap.add_argument('--bitmap-cancel',action='store_true')
     ap.add_argument('--event-queues',action='store_true')
     ap.add_argument('--mesh-heights',action='store_true')
+    ap.add_argument('--ground-world',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -428,6 +429,13 @@ def main():
             for i in range(3):
                 check(probe()==0,'native mesh height semantic fixture '+str(i))
                 check(count()==b['mesh_heights_build']['checks_per_probe'],'native mesh height fixture completes all cases '+str(i))
+        if a.ground_world:
+            probe=bind(f,'jp_test_ground_world',I)
+            count=bind(f,'jp_test_ground_world_checks',I)
+            for i in range(3):
+                code=probe()
+                check(code==0,'original ground/world connected fixture '+str(i)+' result '+str(code))
+                check(count()==12,'original ground/world completes all cases '+str(i))
         if a.bitmap_cancel:
             from verify_native_bitmap_cancel_runtime import verify_in_game
             verify_in_game(f,d,check)
