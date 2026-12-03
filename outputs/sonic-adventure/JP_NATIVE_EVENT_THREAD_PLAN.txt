@@ -371,3 +371,13 @@ returns to the parent, which closes its message. Both windows and thread
 allocations return to baseline. Combined runtime: 2803 checks. Inputs are
 shared-pad fixtures; cancellation/full retail cutscenes remain unverified.
 Evidence: analysis/jp_native_choice_parent_runtime_verification.json. Estimate 10%.
+
+Cancellation correction: destroying an unuploaded choice left a pointer to
+freed bitmap storage in the pending upload queue (safely reproduced without
+dereference). Native bitmap_free and bitmap_release now remove all matching
+entries through the single shared queue, retaining other entries in order.
+Before/after choice destruction and initialized-game duplicate/unrelated
+upload/repeated-release checks pass; combined runtime 2813 checks.
+Current coherent baseline: jp-native-bitmap-cancel-v1. Future links must use
+bitmap_cancel_build.command to retain the three replacement objects.
+Evidence: analysis/jp_native_bitmap_cancel_verification.json. Estimate 10%.
