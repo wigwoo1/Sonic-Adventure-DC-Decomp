@@ -1,0 +1,119 @@
+Original event-script actors and retained assets (2026-12-03)
+
+Status: VERIFIED for this integration milestone. Overall project approximately
+10% of weighted milestones; goal active. Japanese matching and GCC source
+baselines remain verified. Native gameplay, English integration, enhancements,
+VMU Chao features and later platforms remain unfinished. No playable PC EXE.
+
+Eleven pinned original script helpers now link in the native Frame owner:
+event_place_actor, event_place_task, event_kill_task, event_set_ang,
+event_set_flags, event_set_offset, event_set_shadow, event_set_radius,
+event_play_action, event_play_motion and event_clear_motions.
+Their bodies are extracted from the pinned external src/event/play.c; complete
+upstream game source remains external. Placement preserves raw yaw, whereas
+the angle setter stores a quarter turn minus the supplied yaw, as originally.
+
+The action/motion script entries now retain the registered object and motion
+source banks, plus the loaded character texture list, before calling the
+original queue body. A script-local action descriptor is copied by value;
+its underlying object/motion references remain owned independently. Actors
+share one real lease per source bank and one reference per character texture
+family. The bounded work table supports 256 simultaneously retained actors.
+The existing motion and character owners remain the actual resource owners.
+
+Original event_motions_clear still frees the original queue/previous entries.
+The native boundary retires its sources afterward. This includes event_free
+called by actual task destruction. event_kill_task only schedules destruction
+and clears the caller's slot; it does not prematurely release the assets.
+An ended action can remain as the previous blend source, so the bank leases
+remain until explicit motion cleanup or task destruction. This conservatively
+keeps all banks used by the queue, even after individual entries disappear.
+
+Character release calls cannot consume references still required by queued
+actors. Extra caller references can still be released normally. A failed
+provider release remains owned as an orphan, with a sticky error. Repair or
+clear the underlying provider error, collect the orphan and clear the event
+ownership error explicitly. Clearing an error alone does not release anything.
+The original script entry signatures are void; the diagnostic status must be
+integrated into the eventual production event runner's failure handling.
+
+Script queue entry allocation is reserved from the actual original heap before
+retaining sources. The original enqueue body consumes that reservation and
+still fills/links its own node. Exhaustion returns a checked error before the
+unchecked original body can dereference null. Direct low-level enqueue calls
+continue using their existing allocation/source ownership behavior.
+
+Qualification
+The complete initialized-game regression run passed 3,982 checks. Inside it,
+three native ownership fixtures passed 47 assertions each (141 total). The
+fixtures performed 786 successful automatically retained script enqueues.
+Assertion totals overlap and are not routine counts or measured game coverage.
+
+Cases include original placement/setter behavior, a local action descriptor,
+two actors sharing sources, two queued actions, actual blend advancement,
+previous-only queues, deferred destruction callbacks, clear/free cleanup,
+reload/switch barriers, unknown source/list rejection with allocation rollback,
+real heap exhaustion, the 256-work capacity limit, and a genuine texture-owner
+error followed by orphan collection. Both total heap space and largest free
+block return to their original values after each fixture. Foreign-thread
+enqueue/clear/diagnostic calls reject before dereferencing invalid arguments.
+
+The native GPU scene now queues through the original script action helper.
+Its task is destroyed after CPU recording. Caller inspection leases and the
+last character texture user are then released; the actual texture list has
+zero users and zero loaded bindings. The original source bank is reloaded
+before GPU submission. Each recorded frame still retains 54,512 bytes of
+body/shadow texture payload. All three native GPU PNG captures match the prior
+qualified native reference byte-for-byte: frames 0, 8.5 and 16 of the genuine
+Sonic updraft action, with flat/sloped synthetic ground. They do not show a
+loaded stage, a complete original event script, or Dreamcast pixel equivalence.
+The Python inspection leases support bounds/camera measurement; the separate
+native ownership fixture verifies automatic queue retention without them.
+
+Seven native compile commands and the Frame link completed without diagnostics.
+Three redundant inherited export options were removed while preserving their
+original DATA exports. All prior objects remain intact; four providers are
+recompiled for the boundary and script GPU fixture. Twenty-two other runtime
+DLLs, including the motion DLL, retain their hashes. COFF checks show a single
+provider for each critical original shared owner/function. The authored
+ownership boundary emits no floating-point arithmetic/conversion operations.
+Original actor/model numerical bodies and earlier proof files are preserved.
+
+Current private qualified build:
+work/sonic-adventure/jp-native-event-assets-v12
+Reports and captures are in its runtime directory. Earlier public verifier
+sources are preserved under proof-source-snapshot at their historical hashes.
+See analysis/jp_native_event_assets_verification.json for source, binary, build,
+proof and image hashes, native fixture cases and provider checks.
+
+Reproduction (PowerShell, workspace root; requires the prior private baseline):
+python -B outputs/sonic-adventure/jp_port_tools/build_native_event_assets.py --workspace . --baseline work/sonic-adventure/jp-native-motion-span-v1 --output work/sonic-adventure/jp-native-event-assets-NEW
+
+Run verify_native_menu_entry.py against that new directory with the existing
+local JP track/assets/transition paths, --event-assets, --event-actor,
+--event-actor-gpu, --actor-auto-render and --actor-capture-guard. The full
+qualified command additionally enables the earlier character/transition,
+bitmap/dialogue, queue/path/world/collision, Easy renderer and shadow checks.
+The exact selected compiler/link commands are recorded in build_verification.json.
+Use a new output directory; do not overwrite historical proofs.
+
+Limits and next steps
+Direct event_motions_add/action callers still retain their own sources. This
+milestone protects the original script entry family, not every possible queue
+producer. Stage/dynamic/unregistered object and motion data need additional
+owners; nested source-pointer validity and compatible motion/tree layouts
+remain required. Original actor/task creation allocation failures remain
+unchecked. The source descriptor/task pointers are trusted original callers;
+the boundary is not an arbitrary-pointer sandbox. Only the owner thread may
+use these script helpers.
+
+Next: propagate script-asset errors to the frame/event execution boundary,
+then connect remaining original actor/path/camera script dependencies and
+their source lifetimes before attempting complete scripted scenes/gameplay.
+Sol High suits this native integration. Luna Low suits routine documentation;
+no model escalation or goal pause is needed for the verified milestone.
+
+Only authored source, tools, documentation and reviewed evidence are public.
+Retail inputs/assets, generated upstream bodies, combined game/data DLLs and
+retail-derived images remain private. Public support archives remain incomplete
+research artifacts, not a playable port.

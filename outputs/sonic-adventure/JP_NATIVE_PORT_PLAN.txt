@@ -1,3 +1,21 @@
+Latest qualified original event-script actors: JP_NATIVE_EVENT_ASSETS.txt.
+Eleven original helpers now connect actor placement/setters/action queues to
+shared model/motion/character-texture lifetimes. Queues retain previous blend
+sources until original clear/free or actual deferred task destruction. Native
+checks cover 786 successful enqueues, real heap exhaustion, capacity limits,
+provider failure/recovery and foreign-thread rejection. 3,982 initialized-game
+checks and 141 native fixture assertions pass. Three scripted actor GPU frames
+match earlier references after task/source retirement, last texture-user
+release and source-bank reload before submission. Recorded texture data stays
+owned by the existing frame mechanism. Twenty-two other DLLs remain unchanged.
+Direct low-level enqueue callers still own their sources. Unregistered/stage
+sources, unchecked actor creation, full event scripts/gameplay and production
+error propagation remain open. Next connect script-asset errors to the frame
+and event boundary, then remaining path/camera/script dependencies. Whole
+project approximately 10%; goal active. Japanese source baselines verified;
+English, enhancements, VMU and later platforms incomplete. Sol High suits
+integration; Luna Low suits routine documentation. No playable PC EXE.
+
 Latest qualified event-ownership dependency: JP_NATIVE_MOTION_SPANS.txt.
 Pointer-based model/action/motion span acquisition now shares the existing
 native lease owner. 97,310 scoped checks cover all 11,650 data records in the

@@ -64,6 +64,7 @@ def main():
     ap.add_argument('--event-actor-gpu',action='store_true')
     ap.add_argument('--actor-auto-render',action='store_true')
     ap.add_argument('--actor-capture-guard',action='store_true')
+    ap.add_argument('--event-assets',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -507,6 +508,9 @@ def main():
         if a.event_actor:
             from verify_native_event_actor import verify_in_game as verify_actors
             verify_actors(f,d,check)
+        if a.event_assets:
+            from verify_native_event_assets import verify_in_game as verify_event_assets
+            verify_event_assets(b,f,d,check)
         if a.easy_emit_gpu:
             if a.easy_object:
                 from verify_native_easy_object import verify_in_game as verify_objects
@@ -518,7 +522,7 @@ def main():
             verify_shadow(b,f,present,window,d,r,check)
         if a.event_actor_gpu:
             from verify_native_event_actor import verify_scene as verify_actor_scene
-            verify_actor_scene(b,f,present,window,d,a.track,check,a.native_trace,automatic=a.actor_auto_render,capture_guard=a.actor_capture_guard)
+            verify_actor_scene(b,f,present,window,d,a.track,check,a.native_trace,automatic=a.actor_auto_render,capture_guard=a.actor_capture_guard,script_assets=a.event_assets)
         if a.bitmap_cancel:
             from verify_native_bitmap_cancel_runtime import verify_in_game
             verify_in_game(f,d,check)

@@ -17,8 +17,8 @@ def verify_in_game(f,d,check):
         check(heap()==before,'Original actor destruction restores full heap and largest block '+str(repeat))
     (d/'event_actor.json').write_text(json.dumps({'status':0,'checks_per_probe':counts,'heap_baseline':before,'genuine_character_draw':False},indent=2)+'\n')
 
-def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=False,capture_guard=False):
-    from verify_native_motion_store import View
+def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=False,capture_guard=False,script_assets=False):
+    from verify_native_motion_store import View,Info as MotionInfo
     from verify_native_motion_data import Entry
     from verify_native_easy_object import Object
     from verify_native_model_preflight import Model,Span,Bound
@@ -34,7 +34,7 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
     class GuardInfo(C.Structure):_fields_=[(n,Q) for n in ('calls','raw_calls','skipped','rejected','catalog_rebuilds')]+[(n,U) for n in ('status','regions','scopes','reserved')]
     motions=C.CDLL(b['motion_DLL']);gpu=C.CDLL(b['GPU_DLL']);reset=bind(present,'kmResetPointer',None)
     acquire=bind(motions,'jp_motions_acquire',I,U,C.c_char_p,P);release=bind(motions,'jp_motions_release',I,Q)
-    action_view=View();model_view=View();character_lease=False;regular=False;images=[];pose_hashes=[];errors=[]
+    action_view=View();model_view=View();character_lease=False;regular=False;images=[];pose_hashes=[];errors=[];source_retirements=[]
     check(bind(f,'get_character',I)()==0,'Actor scene uses current genuine Sonic owner')
     check(bind(f,'jp_character_textures_acquire',I,U)(0)==0,'Actor scene retains genuine Sonic textures');character_lease=True
     check(acquire(0,b'sonic_updraft_action',C.byref(action_view))==0 and acquire(7,b'sonic_object',C.byref(model_view))==0,'Actor scene retains real motion and canonical model leases')
@@ -95,7 +95,7 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
                 m=(F*16)();matrix(m);poses.append(bytes(m));model=Model.from_address(node.model)
                 for v in model.points[:model.point_count]:body_world.append(tuple(v.x*m[j]+v.y*m[4+j]+v.z*m[8+j]+m[12+j] for j in range(3)))
         except BaseException as error:errors.append(str(error))
-    scene=bind(f,'jp_test_event_actor_scene',I,P,P,F,I,P);samples=[(0.,0),(8.5,0),(16.,1)]
+    scene=bind(f,'jp_test_event_script_scene' if script_assets else 'jp_test_event_actor_scene',I,P,P,F,I,P);samples=[(0.,0),(8.5,0),(16.,1)]
     guard_snapshot=bind(f,'jp_actor_render_snapshot',I,P) if automatic else None
     def guard_info():
         value=GuardInfo();assert guard_snapshot(C.byref(value))==0;return value
@@ -169,7 +169,7 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
                 check(bind(f,'jp_model_reserve',I,P)(C.byref(bound))==0 and bind(f,'jp_queue_reserve',I,U,U)(1,bound.translucent+shadow_bound)==0,'Actor reserves full original body plus bounded shadow before raw writers')
                 check(bind(f,'jp_frames_prepare_textures',I,P,U)(words,len(words))==0,'Actor frame retains every genuine body texture before drawing')
             setmatrix(None,camera);observation=Observation();code=scene(action_view.data,listing,frame,sloped,C.byref(observation))
-            check(code==0 and observation.checks==8,'Original actor step renders genuine body and shadow '+str((frame,sloped))+' result '+str(code))
+            check(code==0 and observation.checks==(10 if script_assets else 8),'Original actor step renders genuine body and shadow '+str((frame,sloped))+' result '+str(code))
             if automatic:
                 after_guard=guard_info();check(after_guard.status==0 and after_guard.scopes==0 and after_guard.raw_calls-before_guard.raw_calls==28,'Normal actor callback automatically validates/reserves all 28 body models')
                 check(bind(f,'jp_frames_pinned_bytes',S)()>688,'Normal actor callback automatically pins body and shadow texture payloads')
@@ -198,6 +198,20 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
                 check(heap()==before_heap,'Actor failed-recording recovery preserves complete task heap');capture_rejections.append({'kind':'late invalid model','queued_bytes':queued_before,'output_preserved':True,'textures_retired':True})
             check(heap()==before_heap,'Actor GPU recording survives destruction with full heap restored')
             check(bind(f,'jp_queue_status',I)()==0 and bind(f,'jp_render_state_check_guards',I)()==0,'Actor real body and shadow preserve queue/scratch guards')
+            if script_assets:
+                from verify_native_event_assets import Info as AssetInfo
+                from verify_native_character_textures import Info as CharacterInfo
+                state=AssetInfo();check(bind(f,'jp_event_assets_snapshot',I,P)(C.byref(state))==0 and not any((state.status,state.actors,state.banks,state.textures,state.orphans)),
+                    'Original script actor destruction retires every automatic source lease before GPU submission')
+                check(release(action_view.token)==0 and release(model_view.token)==0,'Caller retires its action/model inspection leases before GPU submission');action_view.token=model_view.token=0
+                check(bind(f,'jp_character_textures_release',I,U)(0)==0,'Caller retires the last Sonic texture user before GPU submission');character_lease=False
+                character_state=CharacterInfo();check(bind(f,'jp_character_textures_snapshot',I,P)(C.byref(character_state))==0 and not character_state.users[0] and bind(f,'jp_pvm_loaded_count',U,P)(listing)==0,
+                    'Original Sonic texture list has zero users and zero loaded bindings before GPU submission')
+                motion_state=MotionInfo();check(bind(motions,'jp_motions_snapshot',I,P)(C.byref(motion_state))==0 and not motion_state.live_leases,
+                    'GPU recording no longer borrows any motion/model owner leases')
+                check(bind(motions,'jp_motions_select',I,I)(0)==0,'Original source bank reload succeeds after recorded actor destruction')
+                check(bind(f,'jp_frames_pinned_bytes',S)()>688,'Recorded frame retains body/shadow payloads after original texture bindings release')
+                source_retirements.append({'motion_frame':frame,'automatic_sources_retired':True,'inspection_sources_retired':True,'last_character_user_released':True,'source_bank_reloaded':True,'recorded_texture_bytes':bind(f,'jp_frames_pinned_bytes',S)()})
             check(bind(present,'kmRender',U)()==0,'Actor genuine action submitted to native GPU');deadline=time.perf_counter()+10
             while True:
                 rc=bind(present,'jp_present_poll',I)()
@@ -217,12 +231,16 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
             check(colors>32 and foreground>1000,'Actor genuine Sonic image has varied visible character pixels')
             images.append({'motion_frame':frame,'sloped_ground':bool(sloped),'position':list(observation.position),'angles':list(observation.angles),'next_motion_frame':observation.motion_frame,'counts':counts,'pixel_sha256':hashlib.sha256(raw).hexdigest(),'image_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'colors':colors,'foreground':foreground})
             check(bind(present,'kmFlipFrameBuffer',U)()==0,'Actor native frame presented');reset()
+            if script_assets:
+                check(acquire(0,b'sonic_updraft_action',C.byref(action_view))==0 and acquire(7,b'sonic_object',C.byref(model_view))==0,'Reacquire source inspection leases after GPU retirement')
+                check(bind(f,'jp_character_textures_acquire',I,U)(0)==0,'Reload original Sonic texture bindings for the next actor recording');character_lease=True
+                for i in range(names.nbTexture):words[i]=Record.from_address(lookup(listing,i)).texparambuffer&0x1fffff
         check(len(set(pose_hashes))==3 and len({v['pixel_sha256'] for v in images})==3,'Actor genuine keyed motion and sloped-ground samples produce distinct poses and GPU images')
         check(canonical_hash()==canonical_before,'Actor drawing preserves every original canonical model record')
         if automatic:
             reference=json.loads((Path(__file__).parents[1]/'analysis/jp_native_event_actor_verification.json').read_bytes())['GPU']['images']
             check([v['pixel_sha256'] for v in images]==[v['pixel_sha256'] for v in reference],'Automatic native model guards preserve every reference GPU pixel in all three samples')
-        (d/'event_actor_gpu.json').write_text(json.dumps({'status':0,'images':images,'pose_sha256':pose_hashes,'canonical_model_sha256':canonical_before,'palette_sha256':hashlib.sha256(raw_palette).hexdigest(),'camera':list(camera),'depth_test':'GREATER reciprocal depth against zero clear','explicit_full_model_reservation':not automatic,'automatic_actor_model_guard':automatic,'actor_frame_capture_guard':capture_guard,'capture_rejection_tests':capture_rejections,'guard':{n:getattr(guard_info(),n) for n,_ in GuardInfo._fields_} if automatic else None,'actual_event_actor_step':True,'original_character_and_motion':True,'world_geometry':'synthetic flat/sloped floor; no stage module','playable':False},indent=2)+'\n')
+        (d/'event_actor_gpu.json').write_text(json.dumps({'status':0,'images':images,'pose_sha256':pose_hashes,'canonical_model_sha256':canonical_before,'palette_sha256':hashlib.sha256(raw_palette).hexdigest(),'camera':list(camera),'depth_test':'GREATER reciprocal depth against zero clear','explicit_full_model_reservation':not automatic,'automatic_actor_model_guard':automatic,'actor_frame_capture_guard':capture_guard,'automatic_script_asset_ownership':script_assets,'source_retirements_before_GPU':source_retirements,'capture_rejection_tests':capture_rejections,'guard':{n:getattr(guard_info(),n) for n,_ in GuardInfo._fields_} if automatic else None,'actual_event_actor_step':True,'original_character_and_motion':True,'world_geometry':'synthetic flat/sloped floor; no stage module','playable':False},indent=2)+'\n')
     finally:
         if trace is not None:bind(trace,'jp_fault_trace_end',None)()
         callback.value=saved_callback;reset()
