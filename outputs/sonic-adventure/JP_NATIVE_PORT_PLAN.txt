@@ -1390,3 +1390,16 @@ JP_NATIVE_PLAYER_TURN_TO_WORLD.txt. Overall project remains approximately 10%;
 the Japanese source baseline is established, but native playability, English
 localization and later platforms remain unfinished. Luna Low is suitable for
 the next bounded dependency recovery.
+
+
+Original boss_work shared pointer owner (2026-12-03)
+The pinned draw/motion.c zero-initialized boss_work pointer is now compiled as
+one native shared-data owner, verified null/write/clear in an isolated native
+probe and accepted by the real camera-family link audit. The missing-provider
+list drops from six to five: chaos7_camera_entry, e101_r_camera_step,
+eggmobile3_camera_step, shooting_camera_follow and shooting_camera_swing.
+No stubs were added. Complete camera linking, boss gameplay and full stage/player
+startup remain unfinished. See JP_NATIVE_CAMERA_BOSS_WORK.txt and
+analysis/jp_native_camera_boss_work_verification.json. Overall project remains
+approximately 10%; native playability, English localization and later
+platforms are unfinished. Luna Low remains suitable for a bounded next step.

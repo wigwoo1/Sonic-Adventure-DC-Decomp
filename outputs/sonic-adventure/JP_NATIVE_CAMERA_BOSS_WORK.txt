@@ -1,0 +1,44 @@
+Japanese boss_work shared pointer owner
+=======================================
+
+Status: original shared data owner compiled, storage-checked and resolved by
+the real camera-family linker. This is a pointer owner integration, not a boss
+implementation or playable camera/game path.
+
+Provenance and integration
+--------------------------
+
+Upstream is reshaped/sonic-adventure pinned at
+25a3d3154dbe657325e97dbe8c5291086f6af5c0. The source owner is
+src/draw/motion.c; it defines the zero-initialized `struct task_work *boss_work`
+shared by bosses and the camera. Its original symbol address is 0x8c6c041c.
+The authored builder extracts just this declaration and compiles it using the
+native task ABI. No camera behavior or substitute gameplay logic is added.
+
+The ordinary camera-family link audit previously had six real missing
+providers. Adding this single data owner removes boss_work; five remain:
+chaos7_camera_entry, e101_r_camera_step, eggmobile3_camera_step,
+shooting_camera_follow and shooting_camera_swing. The original Frame baseline
+hash is preserved, and no stubs or force-unresolved flags are used.
+
+The isolated native owner probe verified that the pointer starts null, accepts
+a 64-bit task address and can be cleared back to null. The object SHA-256 in
+the recorded build is
+905d6c1ec4b6729c5b75fd1f08237ea78b56ed45e16a0e40584f5746c27ed6af. The full
+link-audit receipt and pointer-probe DLL remain private research artifacts.
+
+Limits
+------
+
+The complete camera family still does not link because five genuine routines
+are absent. This does not verify any boss fight, live camera task, stage start
+or gameplay loop. The pointer owner is a private incomplete research artifact,
+not a playable build.
+
+Reproduce from the workspace root with fresh output:
+
+    python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_boss_work.py --workspace . --baseline work/sonic-adventure/jp-native-stage-camera-loader-v3 --camera-family work/sonic-adventure/jp-native-player-turn-world-v6/camera-family --output work/sonic-adventure/CAMERA_BOSS_WORK_BUILD
+
+Only the authored builder, scope document and verification evidence are
+published. Generated game source, object/DLL files and retail inputs stay
+private.
