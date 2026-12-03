@@ -1,0 +1,92 @@
+Original actor lookup, positioning, paths and script waits (2026-12-03)
+
+Status: VERIFIED for this integration milestone. Whole project approximately
+10% of weighted milestones; goal active. Japanese matching/GCC baselines remain
+verified. Native gameplay, English integration, enhancements, VMU features and
+later ports remain incomplete. No playable PC executable.
+
+Six pinned original script helpers now link in the same native Frame owner:
+event_get_player, event_play_path, event_clear_paths, event_wait_paths,
+event_wait_motions and fun_8c04d0c6. The existing event_set_pos, player lookup,
+player history, path queues and event_wait implementations are reused. No
+duplicate player/history/queue/thread owner or replacement movement algorithm
+is introduced. All prior Frame objects remain byte-identical.
+
+The two wait helpers select the upstream GCC skip branches after the headers
+are included. This retains the established Windows SDK record ABI while
+preserving the GCC behavior: a skipped wait returns after one step even if
+the path/motion remains queued. Original function bodies remain unchanged in
+the private generated source. Complete upstream game source stays external.
+
+The initialized-game suite passed 4,157 runtime checks. A nested native
+position fixture passed 38 assertions in each of three runs (114 total).
+Counts overlap; they are not decompiled routine counts or game coverage.
+
+The position fixture checks all eight player slots, including a deliberately
+different stored player ID. Player movement updates only the latest position
+history entry for that stored ID. It preserves every other position row,
+all angle-history bytes and the history indices. Non-player and absent
+collision records update position without modifying player history. Null
+script calls and the original unused event byte setter are also checked.
+Every global player/history byte and the original heap state are restored.
+
+Nine scenarios execute actual original waits on native fibers:
+- Absolute path completion: three actor steps, with positions (1,2,3),
+  (3,4,5), (5,6,7), matching the original queue endpoint behavior.
+- Relative path completion: the same path from (10,20,30) produces (11,22,33),
+  (13,24,35), (15,26,37).
+- Genuine Sonic motion completion: four actor steps at speed 8 finish the
+  original 33-frame action's active queue. Its previous blend source remains
+  owned until actual actor destruction.
+- Empty path and motion waits return immediately.
+- Repeating path and motion waits resume after original queue cancellation.
+- Skipped path and motion waits return after one actor step, retaining the
+  still-queued work until cleanup.
+
+The native script entry and wait calls run on C fiber stacks; Python drives
+the outer scheduler and actor ticks. No Python callback is installed on those
+fiber stacks. Every case restores the complete heap, including largest free
+block size. Motion sources use the existing automatic script asset leases.
+The test path and points are static native fixture data whose containing DLL
+remains loaded. This does not add an automatic owner for dynamic path sources;
+real event-module path data must remain loaded until its queue is done/cleared.
+
+Existing asset/capture-failure cases, actual kmRender terminal error handling
+and initialized-parent shutdown still pass. All three actual Sonic actor GPU
+captures are byte-identical to the earlier native reference. These are isolated
+animation/renderer tests over synthetic ground, not full cutscene/gameplay
+or Dreamcast pixel-equivalence evidence.
+
+Two native compile commands and the Frame link completed without diagnostics.
+All earlier input objects and twenty-two other runtime DLLs retain their hashes.
+COFF checks confirm one provider for the new helpers, existing player/history/
+path/wait owners and the current frame-capture failure boundary.
+
+Qualified private build: work/sonic-adventure/jp-native-event-controls-v1
+Use event_controls_build.command as the current Frame link recipe; historical
+recipes remain recorded for their own earlier qualification. The runtime
+directory contains event_controls.json, the complete result and captures.
+The earlier public runtime verifier is preserved under proof-source-snapshot
+at its historical hash. See analysis/jp_native_event_controls_verification.json
+for source/binary/proof hashes, cases, reused providers and unchanged inputs.
+
+Reproduction (PowerShell, workspace root; prior private baseline required):
+python -B outputs/sonic-adventure/jp_port_tools/build_native_event_controls.py --workspace . --baseline work/sonic-adventure/jp-native-event-capture-v4 --output work/sonic-adventure/jp-native-event-controls-NEW
+
+Run verify_native_menu_entry.py against that new directory with the existing
+local JP track/assets/transition paths and full regression flags. Add
+--event-controls to the prior event asset/capture/actor GPU flags. Keep
+--event-present-error for the separately observed terminal render-error and
+normal parent-shutdown test. Use fresh output directories.
+
+Limits remain: original player IDs and source pointers must be valid; path
+entry/task allocation failures retain the original unchecked assumptions.
+The fixture exercises original actor steps, not a complete original player
+callback or an entire event module. Camera/actor-state dependencies and native
+event-module lifetimes remain the next integration toward complete scenes and
+stage/game-loop execution. Sol High suits this integration; Luna Low suits
+routine documentation. No model escalation or goal pause was needed here.
+
+Public updates contain authored source/tools/docs/evidence. Retail inputs,
+generated external game bodies, combined game/data DLLs and derived images
+remain private. Public support archives remain incomplete research artifacts.
