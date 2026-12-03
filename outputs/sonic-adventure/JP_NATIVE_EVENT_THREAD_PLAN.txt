@@ -664,3 +664,22 @@ actor create/step, clip rejection and allocation-failure qualification. A queue
 transport failure after completed batches may leave those batches recorded;
 the caller owns reset/rollback, as the API states. Estimate 10%; goal active.
 Continue Sol High for SDK entry/asset integration and shadows.
+
+Checked SDK Easy model entry now uses a synchronous borrowed, sorted model-span
+registry. njEasyDrawModel/_njEasyDrawModel reject unknown pointers before model
+dereference, preserve the first error, reject nested scopes and retire each
+scope once. Original njSetEasyLight and njSetEasyLightIntensity join the shared
+material owner with existing njSetEasyLightColor; scalar operations use RZ.
+A light-state snapshot/restore keeps regression fixtures isolated. LLVM has no
+native FP arithmetic/comparisons; five exact byte-to-float conversions remain.
+The initialized-game regression passes 3416 checks, including both registered
+GPU draws, nested/out-of-scope rejection and unknown-pointer rejection. Synthetic
+direct/near-clipped shapes match 298411 compared pixels with zero mismatches.
+Screenshot: jp-native-easy-sdk-v2/runtime-v1/easy-sdk-model-gpu.png (not gameplay).
+New private baseline: work/sonic-adventure/jp-native-easy-sdk-v2; next links must
+use easy_sdk_build.command. Build-stage runtime_verified=false is historical;
+the subsequent runtime proof is analysis/jp_native_easy_sdk_verification.json.
+Registry memory remains a caller lifetime contract, single-threaded. SDK object
+tree, real shadow model/texture owner, actor create/step, textured/translucent
+and multi-mesh runtime cases remain open. Estimate 10%; goal active. Continue
+Sol High for checked object-tree and real shadow integration.
