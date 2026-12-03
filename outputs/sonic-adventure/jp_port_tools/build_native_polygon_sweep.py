@@ -41,6 +41,10 @@ float jp_camera_atan2(float,float);
     radians=re.search(rb'^#define ANGLE_PER_RADIAN (0x[^\r\n]+)',(u/'src/system/util.h').read_bytes(),re.M).group(1)
     prefix+=b'#undef ANGLE_PER_RADIAN\n#define ANGLE_PER_RADIAN '+radians+b'F\n'
     bodies={n:function(raw,n) for n in names}
+    original_body_hashes={n:hashlib.sha256(v).hexdigest() for n,v in bodies.items()}
+    sweep_body=bodies['polygon_sweep'];start=sweep_body.index(b'if (++touch_polygon_count == POLYGON_CONTACTS)')
+    stop=sweep_body.index(b'\n                break;',start)
+    bodies['polygon_sweep']=sweep_body[:stop]+b'\n                njPopMatrix(1); /* native repair: capped contact still owns this push */'+sweep_body[stop:]
     triangle_source=u/'sdk/ninja/njDrawTriangle3D.c';triangle_raw=triangle_source.read_bytes()
     assert triangle_raw==subprocess.check_output(['git','-C',str(u),'show',PIN+':sdk/ninja/njDrawTriangle3D.c'])
     triangle=function(triangle_raw,'njDrawTriangle3D');original_triangle_sha256=hashlib.sha256(triangle).hexdigest()
@@ -52,6 +56,7 @@ float jp_camera_atan2(float,float);
     triangle=triangle.replace(b'    njGetkmPointer();',b'    njGetkmPointer();\n    if (jp_queue_status()) return;')
     prefix+=b'#include "jp_native_queue_intensity.h"\n#define CLIPPED_CORNERS 4\n'
     names.append('njDrawTriangle3D');bodies['njDrawTriangle3D']=triangle
+    original_body_hashes['njDrawTriangle3D']=original_triangle_sha256
     d.mkdir();bundle=d/'runtime-bundle';shutil.copytree(Path(b['frames_DLL']).parent,bundle);commands=[]
     sdk=b['event_queues_build']['compile_commands'][0];sdk=sdk[:sdk.index('-c')]
     sdk+=['-I'+str(a.inputs.resolve()/'include'),'-Wno-unused-variable','-Wno-unused-but-set-variable','-Wno-unused-function','-Wno-missing-braces','-Wno-unused-label']
@@ -100,7 +105,8 @@ float jp_camera_atan2(float,float);
     for k,v in b.items():
         if isinstance(v,str) and v.endswith('.dll') and (bundle/Path(v).name).exists():out[k]=str(bundle/Path(v).name);out[k+'_sha256']=sha(out[k])
     out['polygon_sweep_build']=dict(command=link,commands=commands,upstream_commit=PIN,private_only=True,runtime_verified=False,
-        original_source_sha256=hashlib.sha256(raw).hexdigest(),original_bodies_sha256={n:hashlib.sha256(v).hexdigest() for n,v in bodies.items()},
+        original_source_sha256=hashlib.sha256(raw).hexdigest(),original_bodies_sha256=original_body_hashes,
+        adapted_bodies_sha256={n:hashlib.sha256(v).hexdigest() for n,v in bodies.items()},contact_limit_matrix_pop_repaired=True,
         baseline_metadata_sha256=sha(base/'build_verification.json'),kept_objects_sha256=kept,new_objects_sha256={str(p.resolve()):sha(p) for p in (obj,sweep_obj,fixture_obj)},
         original_triangle_source_sha256=sha(triangle_source),original_triangle_body_sha256=original_triangle_sha256,bounded_triangle_queue_reservation=True,
         arithmetic_rewrite=arithmetic,casts=casts,implicit_casts=implicit,removed_unused_static_state=removed,LLVM_sha256=sha(ir),

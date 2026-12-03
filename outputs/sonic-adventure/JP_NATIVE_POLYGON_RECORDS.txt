@@ -1,0 +1,81 @@
+Complete sampled polygon-ball records and contact-limit repair, 2026-12-03
+
+VERIFIED bounded numerical/stack milestone; full project PARTIALLY VERIFIED.
+Overall estimate approximately10%; goal active. Japanese source baselines
+preserved. Full native stages, localization and later ports remain unfinished.
+
+The comparison now executes the actual original polygon_sweep instructions and
+compares every byte of the132-byte ball input/output record, the return value
+and stack behavior against native calls. All168 sampled calls pass across both
+floating banks. Families are a floor, slopes along X and Z, and a reversed
+two-sided floor. Positions/moves cover a central crossing, an exact vertex,
+a distant miss, approach from below, diagonal movement, stationary movement
+and zero radius. Each case uses1,2 or16 copies of its triangle.
+
+Multiple-contact cases deliberately repeat the same triangle. They qualify
+contact counting/averaging and the cap, not intersections of differently
+oriented surfaces. The harness directly binds real native mesh/polygon records
+for this original function boundary; it is a fresh-process test, not a stage
+loader or production fallback. Original32-bit pointers are explicitly mapped
+into guest RAM; the ball record itself is pointer-free in both ABIs.
+There are no game-function hooks or tolerance comparisons. The established
+fixed single RZ/DN1 instruction model supplies numerical values; these are not
+new hardware measurements or an independent second numerical implementation.
+
+Confirmed original bug and native repair
+
+Before the repair, all168 cases matched the original complete records and
+stack behavior, including an unbalanced stack at the16th touched polygon.
+The original breaks out of the triangle loop before its njPopMatrix(1).
+That leaves one transformation active after the contact buffer fills, which
+can affect later collision/drawing operations.
+
+The native adaptation now pops that outstanding matrix at the cap before
+breaking. All132 ball bytes and return values still match the original in
+all168 calls. Thirty sampled cases reach the limit: original stack level2,
+native stack level1, which is the initialized level before each call. Other
+cases preserve level1 on both sides. The verifier records this intentional
+repair explicitly; it does not hide the original/native stack difference.
+
+The builder retains separate hashes for untouched original function bodies
+and adapted bodies, including the SDK triangle draw body. This also corrects
+the earlier recipe's adapted-triangle hash label; historical recipes/proofs
+remain preserved. No numerical output was relaxed to obtain these results.
+
+Regression and remaining scope
+
+The existing real-triangle/world/camera fixture still passes12 checks. The
+updated candidate passes all5,370 initialized-game checks. All263 existing
+SDK/world/drawing objects are kept unchanged; only the new polygon/test objects
+are rebuilt around the same state owners. The full96-body camera family is
+recompiled against the actual current recipe; the real linker still names11
+missing providers. No fake callbacks or unresolved-symbol bypass are used.
+
+Still unqualified: random/retail geometry, differently oriented multi-face
+contacts, moving owners, broader exceptional values, near-collection buffer
+limits and backward-list null ordering. The SDK triangle debug-draw path still
+needs packet, clipping, queue-exhaustion and GPU checks. Original fused/literal/
+asin behavior beyond these samples remains unproven. Recover the ray/path/
+push-out and boss/shooting callbacks, real stage camera mappings and camera
+task startup before claiming production stages.
+
+Current development candidate: jp-native-polygon-sweep-v10.
+Use polygon_sweep_build.command, not inherited pre-polygon recipes.
+Full camera compile: jp-native-camera-family-v9.
+Actual full camera link audit: jp-native-camera-family-link-audit-v7.
+Public evidence: analysis/jp_native_polygon_records_verification.json.
+Earlier v8 integration and v9 pre-repair record evidence are preserved privately.
+
+Reproduce, with new output folders:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_polygon_sweep.py --workspace . --baseline work/sonic-adventure/jp-native-sdk-inner-product-v3 --inputs work/sonic-adventure/jp-native-polygon-inputs-v1 --sweep work/sonic-adventure/jp-native-world-sweep-v5 --output work/sonic-adventure/POLYGON_RECORD_BUILD
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_polygon_records_original.py --workspace . --build work/sonic-adventure/POLYGON_RECORD_BUILD --output work/sonic-adventure/POLYGON_RECORD_BUILD/original-records
+The second command needs the supplied Japanese executable and previously
+established native numerical DLL, whose hashes are checked. It preserves raw
+failure records if any complete record, return value or stack check differs.
+
+Authored tools, fixture, documentation and proof are published. Upstream game
+bodies, generated retail data, combined game DLLs and derived screenshots stay
+private. Eligible authored support artifacts are unchanged; the existing
+incomplete research prerelease remains applicable. There is no playable game.
+Sol High suits the next collision/ray integration task; Luna Low suits routine
+documentation and receipt checks. No model switch or goal pause was needed.

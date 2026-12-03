@@ -59,3 +59,25 @@ __declspec(dllexport) int jp_test_polygon_sweep(void)
     return 0;
 #undef PCHECK
 }
+
+/* Direct original polygon boundary; fresh-process tests own these records. */
+__declspec(dllexport) int jp_test_polygon_record_case(const void *vertices,
+    const void *input,unsigned attr,int copies,void *output,int *stack_after)
+{
+    static struct polygon triangles[16];
+    static struct polygon *near_list[16];
+    struct polygon_ball ball;
+    int i,result;
+    if (sizeof ball!=132 || copies<1 || copies>16) return -1;
+    njInitMatrix(matrices,32,0);debug_hidden=-1;
+    memset(&mesh,0,sizeof mesh);memset(triangles,0,sizeof triangles);
+    for(i=0;i<copies;i++){
+        memcpy(triangles[i].vertex,vertices,36);triangles[i].attr=attr;
+        near_list[i]=&triangles[i];
+    }
+    mesh.object=&object;mesh.flags=WORLD_SOLID;mesh.near=near_list;mesh.near_count=copies;
+    collision_mesh_list=&mesh;memcpy(&ball,input,132);
+    result=polygon_sweep(&ball,&object,WORLD_SOLID);
+    memcpy(output,&ball,132);*stack_after=_stack_size_;
+    return result;
+}
