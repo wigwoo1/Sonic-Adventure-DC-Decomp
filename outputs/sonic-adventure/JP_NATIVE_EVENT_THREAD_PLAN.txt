@@ -488,3 +488,22 @@ removal/pool lifecycle, rotated/capacity cases, SH-4 math equivalence. Next link
 the original event_paths_step/angles_to_zxy, reuse shared player_motion ownership
 and implement njFraction's signed modff operation, then verify actual paths.
 Continue Sol High; goal remains active. No playable game claimed.
+
+Original event_paths_step and angles_to_zxy now link with the connected ground
+chain. The native njFraction preserves signed modff behavior and FracInt. The
+missing player_motion definition is extracted from original player.c only when
+no linked provider exists; its single owner is now the event-path object and
+future player-core work must reuse it. Ground/world fixture recompilation adds
+two checks through the actual path-to-ground chain without substituting APIs.
+The 13-assertion path fixture and 14-assertion ground fixture each run three
+times within one initialized-game regression. The full regression passes 2840
+labels. Total and largest free heap values restore after each path probe.
+Tests exercise half-step interpolation, nonrepeat completion, repeat wrapping
+and handoff, from-here origin carry-over through the original post-free flags
+read, player facing and ground height/slope correction. Fixture state restores.
+Current baseline: work/sonic-adventure/jp-native-event-paths-v2. Next links must
+use event_paths_build.command, retaining its replaced ground/world object.
+Evidence: analysis/jp_native_event_paths_verification.json. Estimate 10%.
+Remaining: nonzero rotations/arbitrary bounds, original SH-4 comparisons,
+production stage lifecycle, full actor mouth/collision/shadow/draw integration.
+Continue Sol High for the actor chain; goal active. No playable port yet.

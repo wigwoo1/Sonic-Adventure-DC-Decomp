@@ -37,9 +37,22 @@ __declspec(dllexport) int jp_test_ground_world(void){
     entry.center=(NJS_POINT3){0,3,0};table.entries=&entry;table.count=1;world_land=&table;
     world_collect_all();GW_CHECK(world_count==1 && !world_objects[0].owner);
     GW_CHECK(ground_below(0,10,0,&slope)==3); /* Land ignores moving-task force. */
+#ifdef JP_TEST_EVENT_PATHS
+    {
+        struct event_path_point points[2]={{0},{0}};struct event_path path={2,points};
+        points[0].pos=(NJS_POINT3){0,10,0};points[1].pos=(NJS_POINT3){2,10,2};
+        event_alloc(&work);event_paths_add(&work,&path,0.25f,0);
+        event_paths_step(&work);GW_CHECK(work.pos.y==3 && work.ang.x==0 && work.ang.z==0);
+        event_paths_step(&work);GW_CHECK(work.pos.x==0.5f && work.pos.z==0.5f && work.pos.y==3);
+        event_free(&work);
+    }
+#endif
     world_land_enabled=FALSE;world_collect_all();GW_CHECK(world_count==0);
     GW_CHECK(ground_below(0,10,0,&slope)==-GROUND_FAR);
 done:
+#ifdef JP_TEST_EVENT_PATHS
+    if(work.event)event_free(&work);
+#endif
     memcpy(world_objects,saved_objects,sizeof(saved_objects));memcpy(world_added,saved_added,sizeof(saved_added));
     memcpy(world_near_added,saved_near,sizeof(saved_near));memcpy(world_near_land,saved_land,sizeof(saved_land));
     world_land=saved_table;world_land_enabled=saved_enabled;world_count=saved_count;world_added_count=saved_ac;

@@ -48,6 +48,7 @@ def main():
     ap.add_argument('--event-queues',action='store_true')
     ap.add_argument('--mesh-heights',action='store_true')
     ap.add_argument('--ground-world',action='store_true')
+    ap.add_argument('--event-paths',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -435,7 +436,20 @@ def main():
             for i in range(3):
                 code=probe()
                 check(code==0,'original ground/world connected fixture '+str(i)+' result '+str(code))
-                check(count()==12,'original ground/world completes all cases '+str(i))
+                check(count()==(14 if a.event_paths else 12),'original ground/world completes all cases '+str(i))
+        if a.event_paths:
+            probe=bind(f,'jp_test_event_paths',I)
+            count=bind(f,'jp_test_event_paths_checks',I)
+            stats=bind(f,'jp_heap_statistics',None,P,P)
+            def path_heap():
+                total=I();largest=I();stats(C.byref(total),C.byref(largest))
+                return total.value,largest.value
+            before=path_heap()
+            for i in range(3):
+                code=probe()
+                check(code==0,'original event path movement fixture '+str(i)+' result '+str(code))
+                check(count()==13,'original event path fixture completes all cases '+str(i))
+                check(path_heap()==before,'original event path completion and destruction restore heap '+str(i))
         if a.bitmap_cancel:
             from verify_native_bitmap_cancel_runtime import verify_in_game
             verify_in_game(f,d,check)
