@@ -50,6 +50,7 @@ def main():
     ap.add_argument('--ground-world',action='store_true')
     ap.add_argument('--event-paths',action='store_true')
     ap.add_argument('--event-mouth',action='store_true')
+    ap.add_argument('--event-draw',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -465,6 +466,17 @@ def main():
                 check(counts[-1]>=520,'original actor mouth decoding and timed keys complete '+str(i))
                 check(mouth_heap()==before,'original actor mouth task destruction restores heap '+str(i))
             (d/'event_mouth.json').write_text(json.dumps(dict(checks_per_probe=counts,heap_baseline=before,random_fallback_verified=False,visual_lip_rendering_verified=False),indent=2)+'\n')
+        if a.event_draw:
+            probe=bind(f,'jp_test_event_draw',I);count=bind(f,'jp_test_event_draw_checks',I)
+            stats=bind(f,'jp_heap_statistics',None,P,P)
+            def draw_heap():
+                total=I();largest=I();stats(C.byref(total),C.byref(largest));return total.value,largest.value
+            before=draw_heap()
+            for i in range(3):
+                code=probe()
+                check(code==0,'original motion draw connected queue fixture '+str(i)+' result '+str(code))
+                check(count()==9,'original motion draw fixture completes all cases '+str(i))
+                check(draw_heap()==before,'original motion draw queue and task destruction restore heap '+str(i))
         if a.bitmap_cancel:
             from verify_native_bitmap_cancel_runtime import verify_in_game
             verify_in_game(f,d,check)
