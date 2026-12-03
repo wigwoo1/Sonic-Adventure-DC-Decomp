@@ -323,3 +323,11 @@ sequences, low-alpha clamping, final states and exact heap restoration. Band
 interior/exterior RGB samples match each yielded opacity; text glyph pixels
 and complete dialogue playback remain unverified. Combined runtime: 838 checks.
 Evidence: analysis/jp_native_bitmap_fade_runtime_verification.json. Estimate 10%.
+
+Original bitmap font renderer now links with private generated Japanese font
+tables (copied and SHA256 checked). Exact bitmap comparisons cover 96 ASCII
+entries, three Shift JIS anchors, vertical clipping, wrap/newline and centered
+line/block placement; guard words remain intact. Combined runtime: 1262 checks.
+These are CPU glyph pixels; complete glyph texture upload/render and dialogue
+playback remain unverified. Font tables and combined DLL remain private.
+Evidence: analysis/jp_native_bitmap_font_runtime_verification.json. Estimate 10%.
