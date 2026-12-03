@@ -33,6 +33,7 @@ def main():
     for n in ('workspace','build','track','output','assets','transition'):ap.add_argument('--'+n,type=Path,required=True)
     ap.add_argument('--movie-config',type=Path)
     ap.add_argument('--thread-probe',type=Path)
+    ap.add_argument('--native-trace',type=Path)
     ap.add_argument('--stage-stop',action='store_true')
     ap.add_argument('--texture-number',action='store_true')
     ap.add_argument('--bitmap-draw',action='store_true')
@@ -59,6 +60,8 @@ def main():
     ap.add_argument('--easy-sdk',action='store_true')
     ap.add_argument('--easy-object',action='store_true')
     ap.add_argument('--shadow',action='store_true')
+    ap.add_argument('--event-actor',action='store_true')
+    ap.add_argument('--event-actor-gpu',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -499,6 +502,9 @@ def main():
         if a.easy_emit:
             from verify_native_easy_emit import verify
             verify(f,d,check)
+        if a.event_actor:
+            from verify_native_event_actor import verify_in_game as verify_actors
+            verify_actors(f,d,check)
         if a.easy_emit_gpu:
             if a.easy_object:
                 from verify_native_easy_object import verify_in_game as verify_objects
@@ -508,6 +514,9 @@ def main():
         if a.shadow:
             from verify_native_shadow import verify_in_game as verify_shadow
             verify_shadow(b,f,present,window,d,r,check)
+        if a.event_actor_gpu:
+            from verify_native_event_actor import verify_scene as verify_actor_scene
+            verify_actor_scene(b,f,present,window,d,a.track,check,a.native_trace)
         if a.bitmap_cancel:
             from verify_native_bitmap_cancel_runtime import verify_in_game
             verify_in_game(f,d,check)

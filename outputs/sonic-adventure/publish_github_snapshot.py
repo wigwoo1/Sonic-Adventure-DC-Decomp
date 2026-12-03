@@ -79,6 +79,9 @@ def select_files(workspace):
 def qualified_native_builds(workspace):
     """Only explicitly qualified authored libraries; never combined SDK/game DLLs."""
     packages = (
+        ('jp_native_queue_public_package.json',
+         'public_artifacts_contain_original_game_or_Sega_SDK_bodies',
+         'public_artifacts_contain_retail_assets'),
         ('jp_native_peripheral_public_input_package.json',
          'public_artifacts_contain_original_game_or_Sega_SDK_bodies',
          'public_artifacts_contain_retail_assets'),

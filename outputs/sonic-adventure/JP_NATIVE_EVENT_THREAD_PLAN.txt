@@ -737,3 +737,40 @@ heap/event/collision lifetime, ground/path/mouth/motion dependencies and shadow
 call. Qualify actor transform, slope/nonzero position and cleanup. Whole-project
 estimate remains 10%; Japanese baseline verified, native gameplay incomplete,
 English/later platforms pending. Goal active; continue Sol High for actor work.
+
+Original event_actor_create/event_actor_step now link the real actor shape and
+all current task/heap/event/mouth/path/ground/motion/collision/shadow services.
+Original bodies are privately extracted; scalar operators use existing RZ.
+Actor LLVM has no native FP arithmetic, comparisons or conversions. Twenty-five
+lifecycle assertions pass three times with exact total/largest-heap recovery.
+Tests exercise no-motion early return after mouth/path updates, all ground/slope
+flag combinations, queued motion advancement, matrix restoration, initial zero
+collision radius, enabled collision registration and original task destruction.
+Real Sonic updraft action and canonical 73-node/28-model tree are leased from
+the existing motion/character owners. Original actor stepping renders frames
+0, 8.5 and 16, with flat/sloped ground, offset and shadow. Each presented frame
+has 1003 triangles, distinct GPU pixels/poses, and unchanged canonical model
+data. Actor task/event/collision memory is reclaimed before GPU submission.
+A real mixed-renderer bug was found: the Easy shadow's smaller reserve reduced
+the earlier whole-body write limit, causing a null raw-writer destination.
+Isolated old reproduction: reserve 64 then 9 -> only 8 vertex blocks remain.
+The authored queue now preserves larger limits until recording reset. Existing
+6994 host queue checks pass; the integrated smaller-reserve regression and the
+full initialized-game suite pass (3905 checks). New public authored queue DLL
+and import library are qualified in analysis/jp_native_queue_public_package.json.
+No retail data or combined game DLL is eligible for publication.
+Private baseline: work/sonic-adventure/jp-native-event-actor-v5; next links must
+use event_actor_build.command, including the replaced vertex-list owner.
+Evidence: analysis/jp_native_event_actor_verification.json. Final screenshots
+stay local in runtime-v6/sonic-event-actor-{0_0,8_5,16_0}.png. Test camera uses
+normal Ninja X/Y reflection and actual decoded GREATER reciprocal depth. These
+are isolated real-character tests on synthetic floors, not stage gameplay.
+Original allocations remain unchecked. Console pixel fidelity and player welds
+were not requalified here. Test caller explicitly preflights/reserves the whole
+model tree and retains real textures/actions; production task/event dispatch
+must supply the corresponding automatic ownership and reservation boundary.
+Next: integrate actor lifecycle into the real event/task dispatcher, connect
+script-side setup and lifetime, then qualify a complete event/stage transition
+with automatic rendering bounds and original cleanup. Estimate remains 10%;
+Japanese source baseline verified, native gameplay incomplete, English/later
+platforms pending. Goal stays active; use Sol High for the next integration.

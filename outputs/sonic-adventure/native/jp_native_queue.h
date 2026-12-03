@@ -15,6 +15,8 @@ enum jp_queue_error { JP_QUEUE_OK, JP_QUEUE_ARGUMENT, JP_QUEUE_STATE,
 JP_QUEUE_API int jp_queue_initialize(size_t byte_budget);
 JP_QUEUE_API void jp_queue_shutdown(void);
 JP_QUEUE_API int jp_queue_reset_frame(void);
+/* Ensures space from the current cursor, preserving any larger reservation in
+ * this recording. Reset starts a new recording with no reserved write limit. */
 JP_QUEUE_API int jp_queue_reserve(unsigned list, uint32_t additional_blocks);
 JP_QUEUE_API int jp_queue_status(void);
 JP_QUEUE_API void jp_queue_clear_error(void);

@@ -127,7 +127,10 @@ int jp_queue_reserve(unsigned list,uint32_t blocks)
         *cursor(list)=(Uint32 *)(data+position);
         _nj_vertex_buffer_.pCurrentPtr[descriptor_indices[list]]=(Uint32 *)(data+descriptor_position);
     }
-    p->limit=need;return status;
+    /* A bounded producer may follow a caller that reserved the whole frame.
+     * Preserve that envelope when the producer requests a smaller subrange. */
+    if(p->limit<need)p->limit=need;
+    return status;
 }
 int jp_queue_status(void) { return status; }
 void jp_queue_clear_error(void) { status=initialized?JP_QUEUE_OK:JP_QUEUE_NOT_INITIALIZED; }

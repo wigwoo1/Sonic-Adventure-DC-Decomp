@@ -1,0 +1,176 @@
+"""Original actor lifecycle and real owned Sonic action integration checks."""
+import ctypes as C,hashlib,json,math,struct,time
+from pathlib import Path
+from verify_native_audio import bind
+I=C.c_int32;U=C.c_uint32;F=C.c_float;P=C.c_void_p;S=C.c_size_t;Q=C.c_uint64
+
+def verify_in_game(f,d,check):
+    probe=bind(f,'jp_test_event_actor',I);count=bind(f,'jp_test_event_actor_checks',I)
+    stats=bind(f,'jp_heap_statistics',None,P,P)
+    def heap():
+        total=I();largest=I();stats(C.byref(total),C.byref(largest));return total.value,largest.value
+    before=heap();counts=[]
+    for repeat in range(3):
+        code=probe();counts.append(count())
+        check(code==0,'Original actor lifecycle fixture '+str(repeat)+' result '+str(code))
+        check(counts[-1]==25,'Original actor mouth/path/ground/slope/motion/collision cases complete '+str(repeat))
+        check(heap()==before,'Original actor destruction restores full heap and largest block '+str(repeat))
+    (d/'event_actor.json').write_text(json.dumps({'status':0,'checks_per_probe':counts,'heap_baseline':before,'genuine_character_draw':False},indent=2)+'\n')
+
+def verify_scene(b,f,present,window,d,track,check,trace_path=None):
+    from verify_native_motion_store import View
+    from verify_native_motion_data import Entry
+    from verify_native_easy_object import Object
+    from verify_native_model_preflight import Model,Span,Bound
+    from verify_native_action_poses import Action,Motion
+    from native_texture_test_support import List,Record
+    from native_packet_test_support import Decoder,Plan,Failure as PacketFailure
+    from native_gpu_test_support import Failure
+    from native_present_test_support import Info
+    from verify_native_read_queue import Disc
+    from verify_native_gpu import png
+    class Observation(C.Structure):_fields_=[('position',F*3),('angles',I*3),('floor',F),('motion_frame',F),('checks',I)]
+    class Shading(C.Structure):_fields_=[('vectors',F*6),('palette',P)]
+    motions=C.CDLL(b['motion_DLL']);gpu=C.CDLL(b['GPU_DLL']);reset=bind(present,'kmResetPointer',None)
+    acquire=bind(motions,'jp_motions_acquire',I,U,C.c_char_p,P);release=bind(motions,'jp_motions_release',I,Q)
+    action_view=View();model_view=View();character_lease=False;regular=False;images=[];pose_hashes=[];errors=[]
+    check(bind(f,'get_character',I)()==0,'Actor scene uses current genuine Sonic owner')
+    check(bind(f,'jp_character_textures_acquire',I,U)(0)==0,'Actor scene retains genuine Sonic textures');character_lease=True
+    check(acquire(0,b'sonic_updraft_action',C.byref(action_view))==0 and acquire(7,b'sonic_object',C.byref(model_view))==0,'Actor scene retains real motion and canonical model leases')
+    action=Action.from_address(action_view.data);motion=Motion.from_address(action.motion)
+    check(action.object==model_view.data and motion.frames==33,'Actor action is original 33-frame motion on canonical Sonic tree')
+    listing=P();check(bind(f,'jp_character_textures_list',I,U,U,P)(0,0,C.byref(listing))==0,'Actor scene borrows retained Sonic texture list')
+    texlist=P.in_dll(f,'_nj_current_texlist');saved_texlist=texlist.value
+    check(bind(f,'njSetTexture',I,P)(listing)==1,'Actor selects genuine character list before textured model preflight')
+    entries=[];entry=bind(motions,'jp_motion_models_entry',I,U,P)
+    for i in range(bind(motions,'jp_motion_models_count',U)()):
+        item=Entry();assert entry(i,C.byref(item))==0;entries.append(item)
+    def extent(pointer,size):
+        choices=[e for e in entries if pointer and e.data<=pointer<e.data+e.host_bytes and (pointer-e.data)%size==0 and (e.host_element==size or e.kind==0 and e.host_element==1)]
+        assert len(choices)==1,(pointer,size);return (choices[0].data+choices[0].host_bytes-pointer)//size
+    def canonical_hash():
+        h=hashlib.sha256()
+        for e in entries:h.update(C.string_at(e.data,e.host_bytes))
+        return h.hexdigest()
+    canonical_before=canonical_hash();nodes=set();models=[];max_depth=0
+    def visit(pointer,depth=0):
+        nonlocal max_depth
+        check(pointer not in nodes and extent(pointer,C.sizeof(Object))>=1,'Actor canonical tree pointer is bounded');nodes.add(pointer);max_depth=max(max_depth,depth)
+        node=Object.from_address(pointer)
+        if node.model:
+            check(extent(node.model,C.sizeof(Model))>=1,'Actor canonical model descriptor bounded');model=Model.from_address(node.model);spans=(Span*model.mesh_count)()
+            for i,mesh in enumerate(model.meshes[:model.mesh_count]):spans[i]=Span(extent(C.cast(mesh.indices,P).value,2) if mesh.indices else 0,extent(mesh.uvs,4) if mesh.uvs else 0)
+            models.append((node.model,model,spans))
+        if node.child:visit(node.child,depth+1)
+        if node.sibling:visit(node.sibling,depth)
+    visit(model_view.data);check(len(nodes)==73 and len(models)==28,'Actor genuine Sonic tree contains all original nodes/models')
+    bound=Bound();preflight=bind(f,'jp_model_preflight',I,P,S,S,S,S,P,P)
+    for address,model,spans in models:
+        item=Bound();check(preflight(address,extent(C.cast(model.points,P).value,12),extent(C.cast(model.normals,P).value,12),extent(C.cast(model.meshes,P).value,C.sizeof(model.meshes[0])),extent(C.cast(model.materials,P).value,20),spans,C.byref(item))==0,'Actor full body model preflight uses actual array extents')
+        bound.opaque+=item.opaque;bound.translucent+=item.translucent;bound.vertices=max(bound.vertices,item.vertices);bound.meshes+=item.meshes
+    names=C.cast(listing,C.POINTER(List)).contents;words=(U*names.nbTexture)();lookup=bind(f,'jp_renderer_texture_lookup',P,P,U)
+    for i in range(names.nbTexture):words[i]=Record.from_address(lookup(listing,i)).texparambuffer&0x1fffff
+    matrix=bind(f,'njGetMatrix',None,P);setmatrix=bind(f,'njSetMatrix',None,P,P);saved_matrix=(F*16)();matrix(saved_matrix)
+    screen=(F*5).in_dll(f,'_nj_screen_');saved_screen=list(screen)
+    floats={n:F.in_dll(f,n) for n in ('_nj_scr_aspect_x_','_nj_scr_aspect_y_','port_draw_aspect','port_view_aspect','_nj_near_clip_','_nj_far_clip_')};saved_floats={n:v.value for n,v in floats.items()}
+    step=I.in_dll(f,'frame_step');later=I.in_dll(f,'frame_later_draws');saved_phase=step.value,later.value
+    callback=P.in_dll(f,'_nj_motion_callback_');saved_callback=callback.value;current_ctx=P.in_dll(f,'_nj_current_ctx_');saved_context=current_ctx.value
+    contexts=[(U*4)(),(U*4)()]
+    for lane in (0,1):check(bind(f,'jp_queue_get_context',I,U,P)(lane,contexts[lane])==0,'Actor saves context lane '+str(lane))
+    palette=bind(f,'jp_model_probe_palettes',P)();saved_palette=C.string_at(palette,24576)
+    shading=Shading();bind(f,'draw_get_shading',None,P)(C.byref(shading))
+    light_work=None
+    from verify_native_easy_projection import Work
+    light_work=Work();bind(f,'jp_easy_light_snapshot',None,P)(C.byref(light_work))
+    stats=bind(f,'jp_heap_statistics',None,P,P)
+    def heap():
+        a=I();z=I();stats(C.byref(a),C.byref(z));return a.value,z.value
+    before_heap=heap();body_world=[];poses=[];observe=C.CFUNCTYPE(None,P)
+    @observe
+    def observer(pointer):
+        try:
+            node=Object.from_address(pointer)
+            if node.model and not node.flags&8:
+                m=(F*16)();matrix(m);poses.append(bytes(m));model=Model.from_address(node.model)
+                for v in model.points[:model.point_count]:body_world.append(tuple(v.x*m[j]+v.y*m[4+j]+v.z*m[8+j]+m[12+j] for j in range(3)))
+        except BaseException as error:errors.append(str(error))
+    scene=bind(f,'jp_test_event_actor_scene',I,P,P,F,I,P);samples=[(0.,0),(8.5,0),(16.,1)]
+    trace=None
+    if trace_path is not None:
+        trace=C.CDLL(str(trace_path));check(bind(trace,'jp_fault_trace_begin',I,C.c_wchar_p)(str(d/'actor_native_fault.txt'))==0,'Actor native fault observer installed')
+    try:
+        reset()
+        check(bind(f,'jp_queue_reserve',I,U,U)(1,64)==0 and bind(f,'jp_queue_reserve',I,U,U)(1,9)==0,'Actor queue accepts whole-frame then smaller producer reservation')
+        bind(f,'njGetkmPointer',None)();start=bind(f,'njStartVertexNonTexTrans',P)()
+        check(bool(start) and bind(f,'jp_queue_active_capacity_blocks',S)()>=63,'Smaller producer preserves earlier full-frame write envelope')
+        bind(f,'njEndVertex',None,P)(start);bind(f,'njSetkmPointer',None)();reset()
+        check(bind(f,'jp_regular_load',I,I)(0)==0,'Actor scene loads original regular shadow texture owner');regular=True
+        disc=Disc(track);fad,count,isdir=disc.files()['PL_10B.BIN'];assert not isdir and count<=24576
+        raw_palette=disc.sectors(fad,(count+2047)//2048);disc.f.close();C.memmove(palette,raw_palette,len(raw_palette))
+        screen[:]=[500,640,480,320,240]
+        for n in floats:floats[n].value=1 if 'aspect' in n else 1 if 'near' in n else 10000
+        bind(f,'draw_model_init',None)();bind(f,'draw_set_light',None,F,F,F)(.866025,-.6,0)
+        bind(f,'njSetEasyLight',None,F,F,F)(0,0,-1);bind(f,'njSetEasyLightIntensity',None,F,F)(1,0);bind(f,'njSetEasyLightColor',None,F,F,F)(1,1,1)
+        check(I.in_dll(f,'_max_stack_size_').value-I.in_dll(f,'_stack_size_').value>=2*max_depth+3,'Actor matrix stack covers full genuine motion tree plus actor transform')
+        # Use the real non-rasterizing phase only to fit one fixed test camera.
+        identity=(F*16)(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1);callback.value=C.cast(observer,P).value;step.value=1;later.value=0
+        for frame,sloped in samples:
+            setmatrix(None,identity);poses.clear();observation=Observation();code=scene(action_view.data,listing,frame,sloped,C.byref(observation))
+            check(code==0 and not errors and len(poses)==28,'Original actor step measures complete genuine pose '+str((frame,sloped))+' result '+str(code))
+            check(heap()==before_heap,'Actor camera measurement destroys task/event/collision queues');pose_hashes.append(hashlib.sha256(b''.join(poses)).hexdigest())
+        # Match njClearMatrix's normal Ninja basis: both X and Y are negated.
+        # Negating only Y reflects winding and hides the upward-facing shadow.
+        body_world.extend([(-12,0,-12),(12,0,12)]);setmatrix(None,(F*16)(-1,0,0,0,0,-1,0,0,0,0,1,0,0,0,0,1))
+        bind(f,'njRotateX',None,P,I)(None,-0x1000);bind(f,'njRotateY',None,P,I)(None,-0x3000);rotation=(F*16)();matrix(rotation)
+        rotated=[tuple(x*rotation[j]+y*rotation[4+j]+z*rotation[8+j] for j in range(3)) for x,y,z in body_world]
+        lo=[min(p[i] for p in rotated) for i in range(3)];hi=[max(p[i] for p in rotated) for i in range(3)]
+        camera=(F*16)(*rotation);camera[12]=-(lo[0]+hi[0])/2;camera[13]=-(lo[1]+hi[1])/2;camera[14]=-lo[2]+max(hi[0]-lo[0],hi[1]-lo[1])*1.8
+        step.value=0;callback.value=saved_callback
+        bind(f,'njFogDisable',None)();bind(f,'njSetBackColor',None,U,U,U)(0xff183048,0xff183048,0xff183048)
+        # The native backend clears reciprocal depth to zero. GREATER keeps
+        # body/limb/shadow occlusion; ALWAYS is unsuitable for this 3D scene.
+        context=(U*4)(0x8000000a,0x80800000,0x20800000,0)
+        for lane in (0,1):check(bind(f,'jp_queue_set_context',I,U,P)(lane,context)==0,'Actor GREATER reciprocal-depth context '+str(lane))
+        check(bind(f,'jp_queue_select_context',I,U)(0)==0,'Actor selects the configured reciprocal-depth context')
+        shadow_model=Model.in_dll(f,'shadow_model');shadow_bound=1+4*shadow_model.meshes[0].count
+        for frame,sloped in samples:
+            reset();check(bind(f,'jp_model_reserve',I,P)(C.byref(bound))==0 and bind(f,'jp_queue_reserve',I,U,U)(1,bound.translucent+shadow_bound)==0,'Actor reserves full original body plus bounded shadow before raw writers')
+            check(bind(f,'jp_frames_prepare_textures',I,P,U)(words,len(words))==0,'Actor frame retains every genuine body texture before drawing')
+            setmatrix(None,camera);observation=Observation();code=scene(action_view.data,listing,frame,sloped,C.byref(observation))
+            check(code==0 and observation.checks==8,'Original actor step renders genuine body and shadow '+str((frame,sloped))+' result '+str(code))
+            check(heap()==before_heap,'Actor GPU recording survives destruction with full heap restored')
+            check(bind(f,'jp_queue_status',I)()==0 and bind(f,'jp_render_state_check_guards',I)()==0,'Actor real body and shadow preserve queue/scratch guards')
+            check(bind(present,'kmRender',U)()==0,'Actor genuine action submitted to native GPU');deadline=time.perf_counter()+10
+            while True:
+                rc=bind(present,'jp_present_poll',I)()
+                if rc==0:break
+                assert rc==12 and time.perf_counter()<deadline;time.sleep(.001)
+            info=Info();check(bind(present,'jp_present_snapshot',I,P)(C.byref(info))==0 and info.ready,'Actor GPU frame ready')
+            # kmRender captures and empties the recording. Inspect its retained
+            # frame directly; a second submit would capture an empty recording.
+            decoder=Decoder(b['GPU_DLL']);plan=P();failure=PacketFailure()
+            check(decoder.frame(info.frame,64<<20,C.byref(plan),C.byref(failure))==0,'Actor presented body/shadow packets decode');decoded=C.cast(plan,C.POINTER(Plan)).contents;counts={'triangles':decoded.triangle_count,'vertices':decoded.vertex_count,'batches':decoded.batch_count};depth_modes=sorted({(batch.header[1]>>29)&7 for batch in decoded.batches[:decoded.batch_count]});decoder.destroy(plan)
+            check(depth_modes==[4],'Actor presented body and shadow really use GREATER depth')
+            check(counts['triangles']>100,'Actor presented frame contains substantial original character geometry')
+            error=Failure();pixels=C.create_string_buffer(640*480*4)
+            check(bind(gpu,'jp_window_copy_job',I,P,Q,P)(window,info.job,C.byref(error))==0 and bind(gpu,'jp_window_readback',I,P,P,S,P)(window,pixels,len(pixels),C.byref(error))==0,'Actor actual pre-flip framebuffer captured')
+            raw=pixels.raw;path=d/('sonic-event-actor-'+str(frame).replace('.','_')+'.png');png(path,640,480,raw)
+            colors=len(set(raw[i:i+3] for i in range(0,len(raw),4)));foreground=sum(raw[i:i+3]!=b'\x18\x30\x48' for i in range(0,len(raw),4))
+            check(colors>32 and foreground>1000,'Actor genuine Sonic image has varied visible character pixels')
+            images.append({'motion_frame':frame,'sloped_ground':bool(sloped),'position':list(observation.position),'angles':list(observation.angles),'next_motion_frame':observation.motion_frame,'counts':counts,'pixel_sha256':hashlib.sha256(raw).hexdigest(),'image_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'colors':colors,'foreground':foreground})
+            check(bind(present,'kmFlipFrameBuffer',U)()==0,'Actor native frame presented');reset()
+        check(len(set(pose_hashes))==3 and len({v['pixel_sha256'] for v in images})==3,'Actor genuine keyed motion and sloped-ground samples produce distinct poses and GPU images')
+        check(canonical_hash()==canonical_before,'Actor drawing preserves every original canonical model record')
+        (d/'event_actor_gpu.json').write_text(json.dumps({'status':0,'images':images,'pose_sha256':pose_hashes,'canonical_model_sha256':canonical_before,'palette_sha256':hashlib.sha256(raw_palette).hexdigest(),'camera':list(camera),'depth_test':'GREATER reciprocal depth against zero clear','explicit_full_model_reservation':True,'actual_event_actor_step':True,'original_character_and_motion':True,'world_geometry':'synthetic flat/sloped floor; no stage module','playable':False},indent=2)+'\n')
+    finally:
+        if trace is not None:bind(trace,'jp_fault_trace_end',None)()
+        callback.value=saved_callback;reset()
+        if regular:bind(f,'jp_regular_release',I)()
+        if action_view.token:release(action_view.token)
+        if model_view.token:release(model_view.token)
+        if character_lease:bind(f,'jp_character_textures_release',I,U)(0)
+        screen[:]=saved_screen
+        for n,value in saved_floats.items():floats[n].value=value
+        step.value,later.value=saved_phase;setmatrix(None,saved_matrix);C.memmove(palette,saved_palette,len(saved_palette));bind(f,'draw_model_init',None)();bind(f,'draw_put_shading',None,P)(C.byref(shading));bind(f,'jp_easy_light_restore',None,P)(C.byref(light_work))
+        for lane in (0,1):bind(f,'jp_queue_set_context',I,U,P)(lane,contexts[lane])
+        current_ctx.value=saved_context;texlist.value=saved_texlist;bind(f,'njGetkmPointer',None)();bind(f,'njFogEnable',None)();bind(f,'njSetBackColor',None,U,U,U)(0,0,0)
