@@ -1,0 +1,97 @@
+Original event-camera movement and script ownership (2026-12-03)
+
+Status: VERIFIED for this camera-core milestone. Whole project approximately
+10% of weighted milestones; goal active. Japanese matching/GCC baselines are
+verified. Native gameplay, English integration, enhancements, VMU features and
+later platforms remain incomplete. No playable PC executable.
+
+Twenty original public APIs, including the actual camera_step_event callback,
+now link with the earlier real camera manager. Thirty original function bodies
+cover interpolation, position/angle changes, task-relative/local/heading
+offsets, following, orbit, aiming, FOV, camera paths, script take/release and
+path waiting. The original event_camera record is owned once. Existing camera
+work/state, perspective, matrix, task and native-thread owners are reused.
+Upstream bodies are extracted privately from pinned revision
+25a3d3154dbe657325e97dbe8c5291086f6af5c0, not copied into the public repository.
+
+Dreamcast numerical behavior
+The native adaptation routes 101 floating-point operators, 24 explicit casts
+and 19 implicit integer-to-float casts through existing qualified value
+services. Three unchanged numeric objects from jp-native-sdk-motion-v6 supply
+the previously qualified SH-4 conversion helpers. No old motion/state owner or
+old Frame DLL is imported. GCC fallback easing branches are selected after SDK
+headers so the established native record ABI remains intact.
+
+The upstream GCC configuration uses -m4-single-only. Windows double precision
+differs, so the original radians and degree macro constants are spelled as
+binary32 values in the private camera translation unit. The radians literal
+is 0x1.45f30cp+13F (binary32 word 0x4622f986). LLVM inspection finds zero residual
+native floating-point arithmetic, comparisons or conversions in the new core.
+
+Qualification
+The initialized-game regression suite passed 4,526 runtime checks. Three
+native camera fixtures passed 64 assertions each (192 total). Another 332
+scalar easing checks cover signed division, shortest-angle wrapping, fallback
+easing, exact dyadic positions and an implicit conversion beyond exact binary32
+integer range. The last uses an exact half-step; an earlier assertion wrongly
+assumed an exact cosine endpoint. Existing FSCA last-bit behavior is preserved.
+
+Actual native fibers verify ownership transfer between events, wrong-owner
+release rejection, the real original EVENT callback, path completion on the
+original tick and path-wait cancellation. Seven actual camera mode-change
+tasks retire through their original deferred callbacks. Camera records,
+manager pointers/preferences, screen state and complete heap return to their
+previous values. The fixture saves/restores the shared matrix as well.
+
+Original edge behavior remains: zero-step FOV changes do not advance; path
+completion occurs before sampling the final key; angle interpolation can
+temporarily retain values beyond 16 bits. These are documented observations,
+not silently changed gameplay rules. Calls still require valid initialized
+records, path counts/steps, table indices and borrowed task/path lifetimes.
+
+All 244 earlier Frame objects and twenty-two other runtime DLLs retain hashes.
+Thirty-one COFF provider checks confirm single owners for recovered APIs,
+shared camera/task services and conversion helpers. Compilation and linking
+have zero diagnostic bytes. The earlier script/asset/capture tests, terminal
+kmRender error notification and orderly initialized-parent shutdown pass.
+All three Sonic GPU captures match previous native references exactly.
+
+Limits
+Fixture mode/adjust/layout tables are bounded synthetic test data, not
+production fallbacks. Only the original EVENT mode callback is exercised here;
+the original full camera task and real stage tables remain unqualified.
+Camera output is not yet connected through the original camera_apply_view and
+lighting path to these captures. They still use the existing fitted test view
+and synthetic floor. This is not a complete cutscene or playable stage.
+Dynamic event-module/path/task lifetime management remains open; fixture
+sources stay alive throughout use. Original task-allocation failure handling
+is unchanged. No broad claim about all numerical inputs or gameplay is made.
+
+Private qualified build: work/sonic-adventure/jp-native-event-camera-v4
+Use event_camera_build.command as the current Frame link recipe. Historical
+recipes describe earlier builds and omit later recovered objects. Build
+metadata is immutable build-time evidence (runtime_verified remains false
+there); the separate analysis/jp_native_event_camera_verification.json records
+the completed runtime qualification, source/binary/proof hashes and limits.
+The earlier public menu verifier is preserved under proof-source-snapshot at
+its historical hash. Previous build attempts and original inputs are retained.
+
+Reproduction (PowerShell from the workspace root; private baseline required):
+python -B outputs/sonic-adventure/jp_port_tools/build_native_event_camera.py --workspace . --baseline work/sonic-adventure/jp-native-camera-overrides-v2 --output work/sonic-adventure/jp-native-event-camera-NEW
+
+Run verify_native_menu_entry.py against the new build with local JP track,
+assets and transition paths and the prior complete regression options. Add
+--event-camera to the camera-overrides, event-controls, asset/capture and actor
+GPU options. Retain --event-present-error to observe the separate terminal
+render-error path followed by normal parent shutdown. Use fresh directories.
+
+Next: connect original camera output to its real view/lighting/rendering
+dependencies, then qualify real stage camera tables/task and native event
+module lifetimes toward complete scenes and the original game loop. Sol High
+suits that platform integration; Luna Low suits routine documentation. No
+model escalation or goal pause was needed for this milestone.
+
+Public updates contain authored tools/tests/docs and verification evidence.
+Retail inputs/assets, derived screenshots, generated external source and
+combined game/data DLLs remain private. Public support archives remain
+incomplete research artifacts, not a playable game.
