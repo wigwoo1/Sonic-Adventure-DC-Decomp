@@ -1,0 +1,77 @@
+Original ray-caster integration and complete sampled query records, 2026-12-03
+
+VERIFIED bounded ray milestone; full project PARTIALLY VERIFIED at approximately
+10%. Goal active. Japanese source baselines preserved. Full native gameplay,
+localization and later platforms remain unfinished.
+
+The complete original polygon_cast_ray body is integrated into the existing
+polygon owner, reusing triangle_normal and the real world/mesh/matrix providers.
+There is no second world list or synthetic production ray-hit implementation.
+The existing numeric lowering, scoped original atan2 adapter, contact-limit
+stack repair and SDK triangle draw body remain in the same generated component.
+Production polygon/ray code now lowers258 scalar operators plus typed casts;
+its LLVM gate finds no remaining host FP arithmetic/comparison/conversion.
+That gate is not a general proof of numerical equivalence.
+
+All1,152 sampled complete76-byte ray queries, return values and matrix-stack
+levels match actual original instruction execution across both floating banks.
+Geometry families are a floor, X/Z slopes and a reversed two-sided floor.
+Each uses an empty mesh, one triangle or two triangles, with the second shifted
+up2 units. The latter exercises replacing a farther hit with a nearer hit.
+There is one world object in these tests, not multiple independently moving
+objects. Input cases include center/vertex/outside origins, approach from below,
+diagonal and parallel directions. Lengths0,0.005,0.01,1,3,10,400,401 cover original
+clamping and short/missing/intersecting rays.
+
+The native fixture uses real world_add, world_collect_all and world_list_near
+with static task/work/model/object/mesh records whose lifetimes cover all calls.
+It is a fresh-process function-boundary test, not a stage loader or production
+fallback. The original execution constructs the same world-near registration
+with original32-bit pointer layouts, model radius and matrix state. All76 bytes
+are compared, including fields the original intentionally leaves untouched.
+No tolerance or game-function hooks are used. The fixed single RZ/DN1 numerical
+service is the established software instruction model; this is not new hardware
+measurement or an independent second numerical implementation.
+
+Regression evidence
+
+The updated build also passes all168 complete ball-record comparisons. The
+native16-contact stack repair remains correct in30 cases, with unchanged
+collision records. The actual-triangle/world/camera fixture still passes12
+checks. All5,370 initialized-game regression checks pass. All263 existing
+baseline object files remain unchanged; polygon/world/test objects are the
+same added component family. Prior source/proofs/builds remain preserved.
+
+The full96-body camera family is compiled against the actual latest recipe.
+The ordinary linker now reports10 unresolved real dependencies, down from11:
+boss_work, camera_push_out, chaos7_camera_entry, e101_r_camera_step,
+eggmobile3_camera_step, path_get_distance, path_sample, player_turn_to_world,
+shooting_camera_follow, shooting_camera_swing.
+Full camera-task startup and mode numerical behavior remain unqualified.
+
+Remaining qualification includes random/retail geometry, multiple independently
+moving objects, different triangle traversal orders, broader exceptional inputs,
+near-list limits/backward-null ordering and SDK debug triangle packet/GPU paths.
+The sampled exact comparisons do not establish all original fused/literal/asin
+behavior for arbitrary inputs. Real stage camera-buffer mapping, player/stage
+lifecycle, path/push-out/boss/shooting providers and playable stages remain.
+
+Current development candidate: jp-native-polygon-ray-v1/build_verification.json.
+CURRENT linked recipe: polygon_sweep_build.command. Inherited older recipes
+omit the integrated polygon/world objects. Full camera compile:-family-v10;
+actual link audit:jp-native-camera-family-link-audit-v8.
+Public evidence:analysis/jp_native_polygon_rays_verification.json.
+
+Reproduce from workspace root using fresh output directories:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_polygon_sweep.py --workspace . --baseline work/sonic-adventure/jp-native-sdk-inner-product-v3 --inputs work/sonic-adventure/jp-native-polygon-inputs-v1 --sweep work/sonic-adventure/jp-native-world-sweep-v5 --output work/sonic-adventure/POLYGON_RAY_BUILD
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_polygon_rays_original.py --workspace . --build work/sonic-adventure/POLYGON_RAY_BUILD --output work/sonic-adventure/POLYGON_RAY_BUILD/original-rays
+The original query comparison checks the supplied Japanese executable, original
+symbol table and established numerical DLL hashes. Mismatches save complete
+native/original query bytes and differing word offsets before stopping.
+
+Only reviewed authored code/workflows, fixture, documentation and evidence are
+published. Original bodies, generated retail data, combined game DLLs and
+derived screenshots stay private. Eligible public support research artifacts
+are unchanged, so the previous incomplete prerelease is retained.
+Sol High suits the next path/push-out and camera integration work. Luna Low
+suits routine documentation/receipt checks; no model switch or pause occurred.

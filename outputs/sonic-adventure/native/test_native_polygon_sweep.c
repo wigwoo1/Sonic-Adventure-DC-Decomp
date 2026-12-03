@@ -81,3 +81,27 @@ __declspec(dllexport) int jp_test_polygon_record_case(const void *vertices,
     memcpy(output,&ball,132);*stack_after=_stack_size_;
     return result;
 }
+
+/* Ray queries use the actual world_add/collect/list lifecycle, not a stub. */
+__declspec(dllexport) int jp_test_polygon_ray_case(const void *vertices,
+    const void *input,unsigned attr,int copies,void *output,int *stack_after)
+{
+    static struct polygon triangles[2];static int registered;
+    struct ray_query query;int i,result;
+    if(sizeof query!=76 || copies<0 || copies>2)return -1;
+    njInitMatrix(matrices,32,0);debug_hidden=-1;
+    object.model=&model;object.scl[0]=object.scl[1]=object.scl[2]=1;model.r=64;
+    owner.work=&owner_work;
+    if(!registered){world_add(WORLD_SOLID,&owner,&object);registered=1;}
+    memset(&mesh,0,sizeof mesh);memset(triangles,0,sizeof triangles);
+    for(i=0;i<copies;i++){
+        memcpy(triangles[i].vertex,(const char *)vertices+36*i,36);triangles[i].attr=attr;
+        if(i)triangles[i].prev=&triangles[i-1];
+        if(i+1<copies)triangles[i].next=&triangles[i+1];
+    }
+    mesh.object=&object;mesh.flags=WORLD_SOLID;
+    mesh.polygons=copies?triangles:NULL;mesh.last=copies?&triangles[copies-1]:NULL;
+    collision_mesh_list=&mesh;world_collect_all();memcpy(&query,input,76);
+    result=polygon_cast_ray(&query);memcpy(output,&query,76);*stack_after=_stack_size_;
+    return result;
+}

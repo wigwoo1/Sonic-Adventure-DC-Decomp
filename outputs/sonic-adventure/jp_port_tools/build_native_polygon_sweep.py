@@ -23,7 +23,7 @@ def main():
     link=b['sdk_inner_product_build']['command'][:];kept={p:sha(p) for p in link if p.endswith('.obj')}
     providers={s['name'] for p in kept for s in coff_symbols(Path(p)) if s['section']>0}
     assert {'collision_mesh_list','world_count','world_objects','polygon_find_heights'}<=providers
-    names=['triangle_normal','polygon_collect_near','polygon_sweep'];assert not set(names)&providers
+    names=['triangle_normal','polygon_collect_near','polygon_sweep','polygon_cast_ray'];assert not set(names)&providers
     u=r/'work/sonic-adventure/reshaped-sonic-adventure-review';raw=(u/'src/collision/polygon.c').read_bytes()
     assert raw==subprocess.check_output(['git','-C',str(u),'show',PIN+':src/collision/polygon.c'])
     proof=json.loads((a.inputs/'verification.json').read_bytes());assert hashlib.sha256(raw).hexdigest()==proof['source_sha256']
@@ -95,7 +95,7 @@ float jp_camera_atan2(float,float);
     fixture=r/'outputs/sonic-adventure/native/test_native_polygon_sweep.c';fixture_obj=d/'test_polygon_sweep.obj'
     run(sdk+['-c',str(fixture),'-o',str(fixture_obj)],'fixture');link.insert(link.index('-o'),str(fixture_obj))
     link[link.index('-o')+1]=str(bundle/'jp_native_frames.dll')
-    for n in ['polygon_collect_near','polygon_sweep','world_sweep_ball','world_sweep_all_hit','world_sweep_ball_hit','camera_sweep_hits']:link+=['-Xlinker','/export:'+n]
+    for n in ['polygon_collect_near','polygon_sweep','polygon_cast_ray','world_sweep_ball','world_sweep_all_hit','world_sweep_ball_hit','camera_sweep_hits']:link+=['-Xlinker','/export:'+n]
     link+=['-Xlinker','/export:njDrawTriangle3D']
     link+=['-Xlinker','/export:polygon_contacts,DATA'];rsp=d/'link.rsp';rsp.write_text('\n'.join(json.dumps(v) for v in link[1:]));run([link[0],'@'+str(rsp)],'link')
     for p,h in kept.items():assert sha(p)==h
