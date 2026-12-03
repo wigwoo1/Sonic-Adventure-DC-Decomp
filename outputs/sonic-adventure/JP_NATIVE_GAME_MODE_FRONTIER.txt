@@ -1,0 +1,154 @@
+Original main game mode integration probe
+
+Overall project completion is estimated at 10%. Japanese source baseline
+verification is preserved. Native PC gameplay, English integration and later
+platform support remain incomplete.
+
+The pinned main.c game_mode_step function compiled to a Windows x64 object.
+Its complete original function body hash was preserved. The probe used the
+compiler and include settings from jp-native-game-init-v4, replaced only its
+input/output paths, and added -Wno-return-mismatch for dependency inspection.
+The extracted source retained main.c's static game_leaving declaration.
+
+The first attempt stopped on the bare return and on the omitted static
+declaration. The second probe compiled without diagnostics. Its object has
+46 undefined symbols. Reading named exports from 20 DLLs directly recorded
+by the game-init baseline found candidates for 13 of those symbols.
+The remaining 33 have no named export in that inspected set. Other builds
+may already supply some of them. Export presence still requires checking
+the argument layout, shared data ownership and runtime behavior.
+
+Integration requirements
+
+The GAME_MODE_MOVIE branch contains a bare return in an int function.
+Choose and verify its native result before executing this branch.
+Share game_leaving between the mode dispatcher, game_leave and the main
+loop. The probe's private static declaration is for compilation only.
+ADVERTISE and SUMMARY dereference fixed MODULE_AREA function tables.
+Bind these through the existing native module owner and preserve each
+overlay's lifetime through its call.
+
+Start qualification with BOOT to LOGO. Its original calls are boot_new_game,
+boot_init and boot_finish. Preserve their state changes and call order.
+Then bind shared drawing, input, media and save services before adding
+the menu and stage transitions.
+
+The complete original boot_new_game now compiles independently under the
+existing Windows compiler settings with warnings treated as errors.
+Its body is unchanged and requires no suppressed compiler diagnostic.
+The eleven imports include nine function references and the shared
+messages_shown and debug_unlocked fields. The private object and clean
+compiler log are in work/sonic-adventure/jp-native-boot-new-game-probe-v1.
+See analysis/jp_native_boot_new_game_compile_probe.json for hashes,
+the compile command and the complete symbol list.
+
+The original save_read waits on buStat before and after buLoadFile.
+Its successful path validates the save records, copies them into saves,
+and calls save_load before returning. Native integration must preserve
+the filesystem completion behavior during those waits. It must also
+propagate a failed character switch before later boot resets execute.
+Runtime verification of these combined paths is pending.
+
+The character-switch v2 provider audit resolves seven of the eleven
+boot_new_game imports by existing named frame-library exports. Four plain
+names remain unresolved in that baseline, debug_unlocked, save_file_exists,
+save_read and set_character. The same baseline's native character object
+already defines jp_original_set_character and checked jp_character_switch.
+Boot integration must use the checked owner and propagate failure before
+resetting other state. The object contains the original character routine
+under its private native name.
+
+The provider inventory records the exact DLL and object hashes. Its object
+scan reports unsupported object formats explicitly. This lookup establishes
+symbol availability. Combined runtime behavior still needs qualification.
+See analysis/jp_native_boot_new_game_provider_inventory.json.
+
+The native lookup repair now checks both enumeration return values before
+comparing the filename. adapt_native_card_find.py applies it only to the
+reviewed original body hash. Seven compiled fixture cases passed, including
+poisoned output buffers after failed enumeration.
+
+A separate compiled probe bound the repaired helper directly to the existing
+native filesystem's buFindFirstFile and buFindNextFile addresses. On a private
+copy of an authored card it found both installed files, rejected a missing
+name, and respected save_disabled. After SDK deletion of both files, 32
+successive empty-card searches returned -1. The original source and input
+card were preserved. The fixture and real-filesystem probes have independent
+evidence in analysis/jp_native_card_find_guard_verification.json and
+analysis/jp_native_card_find_sdk_verification.json.
+
+The helper's filesystem path is qualified by these probes. Combining it
+with the existing shared card buffer and full boot owner remains pending.
+
+The bounded native save reader now passes eleven compiled runtime cases
+with controlled file and validation providers. Nine rejected cases cover
+disabled saves, missing files, negative/zero/short/oversized block counts,
+load submission failure, completion failure and invalid records. Every
+rejected case preserves all active save bytes and skips save_load.
+Valid minimum-size and full-buffer-size files copy the expected payload
+and call save_load once. See
+analysis/jp_native_save_read_failures_verification.json.
+
+These reader tests use the actual native struct save layout from the pinned
+headers. They control the filesystem and validation outcomes. Real-card
+record validation and shared-owner integration require further testing.
+
+The next probe connects real SDK card loading, the repaired lookup, the
+existing original validator, the frame library's shared saves array and
+its original save_load function. A valid three-record default save replaces
+that exact shared array and invokes save_load once. A corrupted record
+is rejected with the shared array preserved and no save_load call.
+A missing file returns -1 through the repaired real filesystem lookup.
+
+The probe uses a temporary copy of an authored card. It initializes
+save_slot and character_current for the pure save-state calls. Its card
+buffer and function bindings remain probe-owned. Adoption by the production
+card owner and execution through boot_new_game are still pending.
+
+The derived frame library now includes the reader in the existing card
+lifecycle translation unit. It retains that unit's save_drive and
+save_disabled fields and adds one original-size card_buffer. Filename
+enumeration, saved-file detection, file loading, validation, shared save
+records and save_load resolve inside the same library.
+
+Runtime checks on a copied authored VMU card passed for a valid save,
+corrupted records, a missing file and disabled saving. The valid case
+copied the expected records. Rejected cases preserved every shared save
+byte. The test shut down the filesystem and released its card lease.
+The original frame library and source remain preserved.
+
+The test configured the native SDK directly. Execution via card_init,
+whole startup teardown regression and boot_new_game remain pending.
+See analysis/jp_native_card_save_reader_link.json and
+analysis/jp_native_card_save_reader_runtime.json.
+
+The existing lifecycle verifier now passes all 225 checks against the
+derived reader library. It exercises the original card_init, callbacks,
+card_finish and frame_vsync service over all eight selected drives.
+It also checks real failed-write recovery, reinsertion, independent card
+layout, default save/container round trips and final owner release.
+The new reader's valid/corrupt/missing/disabled cases remain a separate
+runtime test. Full boot execution remains pending.
+See analysis/jp_native_card_reader_lifecycle_verification.json.
+See analysis/jp_native_save_read_shared_owner_verification.json and
+work/sonic-adventure/native-save-read-shared-owner-v1.
+
+Reproduction evidence
+
+The local probe directories are
+work/sonic-adventure/jp-native-game-mode-frontier-v1 and
+work/sonic-adventure/jp-native-game-mode-frontier-v2.
+The second contains external_game_mode_step.c, game_mode_step.obj,
+compile.log and verification.json. Its recorded compile_command reproduces
+the object using the local extracted source. The source body was extracted
+with build_native_texture_runtime.function from pinned main.c.
+
+analysis/jp_native_game_mode_link_frontier.json records the upstream
+revision, source/body/object hashes, command, all undefined symbols, export
+candidates and hashes of the 20 inspected DLLs. Use llvm-readobj
+--coff-exports on those DLLs to repeat the export inspection.
+
+The source extraction and object remain private. Runtime execution and
+linking are pending. The import inventory covers the compiled object and
+the recorded baseline's direct DLL paths. Sol High suits the next native
+integration milestone.

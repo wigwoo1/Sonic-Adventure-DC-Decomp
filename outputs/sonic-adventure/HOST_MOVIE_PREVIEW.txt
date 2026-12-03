@@ -1,0 +1,49 @@
+Native movie playback research
+
+Whole-project completion is estimated at 10%. The private Windows preview
+decodes local movie files and presents RGBA frames through the authored
+DirectX window. Optional audio uses the existing Windows PCM session.
+Game startup dispatch, input skipping and original fades remain pending.
+
+Use local extracted movies and an installed FFmpeg executable. The Japanese
+opening list contains SLH448_1.SFD followed by SAH448_6.SFD. Extraction tools
+and the source-based list inventory are separate from this preview.
+
+Run from the workspace root with Python and Pillow available.
+
+python -B outputs/sonic-adventure/jp_port_tools/host_movie_preview.py --build work/sonic-adventure/jp-native-window-waitable-v1 --decoder PATH_TO_FFMPEG --movie PATH_TO_SFD --width 320 --height 448 --opening-geometry --audio-library work/sonic-adventure/preview-audio-native-build-v1/jp_native_audio.dll
+
+Add --mute-audio to exercise the audio transport quietly. Add --limit 90
+for a short video sample. Add --capture NEW_PNG_PATH to capture the last
+frame of a limited sample, or the first frame of an unlimited sample.
+
+The original geometry calculation for a 320 by 448 picture in normal
+display mode produces a 638 by 448 rectangle at 0,16 within a 640 by 480
+screen. The preview's opening option applies its horizontal sampling
+offset and borders. Controlled image samples verify the mapping and
+the native backbuffer is compared with the composed image during capture.
+
+Audio decoding explicitly selects ADX and outputs 48000 Hz stereo float PCM.
+The stream feeds bounded blocks to the native session. Video scheduling
+uses consumed audio samples. Once the final audio block drains, a monotonic
+clock continues for any remaining video. At normal completion, any remaining
+audio is submitted and drained while the window still pumps messages.
+Closing or limiting the preview stops its decoder processes and closes
+the session.
+
+This clock is a host scheduling measurement. Audible synchronization and
+physical screen/audio timing need separate verification. The decoder reports
+missing end timestamps for the longer file, so its source timing remains
+part of the integration work.
+
+The decoder, movie files, captures and combined local native libraries stay
+outside the public source snapshot. The JSON evidence records the tested
+scope. See analysis/host_movie_audio_clock_preview_verification.json for the
+short opening and analysis/host_native_movie_geometry_verification.json
+for the rendered geometry.
+
+Full longer-opening run: 3,257 frames presented; all 5,126,270 PCM frames
+consumed and queue drained. Elapsed time was 120.72 seconds versus 108.68
+seconds of nominal video. Sustained real-time performance remains unqualified.
+See analysis/host_complete_opening_movie_playback_verification.json.
+

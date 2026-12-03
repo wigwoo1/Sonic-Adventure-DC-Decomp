@@ -1,0 +1,55 @@
+{
+  "overall_completion_percent": 10,
+  "upstream_commit": "25a3d3154dbe657325e97dbe8c5291086f6af5c0",
+  "runtime_verified": false,
+  "boot_transition_order": [
+    "boot_new_game",
+    "boot_init",
+    "set game_mode to GAME_MODE_LOGO",
+    "boot_finish"
+  ],
+  "providers": [
+    {
+      "function": "boot_new_game",
+      "source": "src/stage/stage.c",
+      "source_sha256": "439c016d89a5023540f897f63d6839c2366cd4351aa6f0aaaa06e73e6038a80e",
+      "body_sha256": "51967ecdcf32063ded4d70c330231de002f89e2a2f3ad18679f008bc4dead585",
+      "call_occurrences": [
+        "set_character",
+        "play_time_reset",
+        "hud_reset",
+        "progress_init",
+        "stage_begin",
+        "save_reset_all",
+        "save_file_exists",
+        "save_read",
+        "srand"
+      ]
+    },
+    {
+      "function": "boot_init",
+      "source": "src/progress/demo.c",
+      "source_sha256": "059b737c7aa48c062331e1d57fd7e09bb0366f3251e3ff623074d7b8ab1b5f15",
+      "body_sha256": "890f4e769b280e9bfa10522d2fbb08c5253851fd2151b4f6d52793d466d7dfee",
+      "call_occurrences": [
+        "logo_start",
+        "save_reset_all"
+      ]
+    },
+    {
+      "function": "boot_finish",
+      "source": "src/object/common.c",
+      "source_sha256": "37b51f0b95fa2028b71a6ae2aeeebee56f5eeedbbea528b8c02ea104b4a8b73b",
+      "body_sha256": "2ee519806988d004444e76e66869a23b307e4608f253fa688a65febf614e9ab6",
+      "call_occurrences": [
+        "fill_bytes"
+      ]
+    }
+  ],
+  "integration_requirements": [
+    "Use the existing qualified set_character owner and propagate its native load failure before executing later reset calls.",
+    "Preserve existing shared save and menu state across all three original calls.",
+    "Exercise both save_file_exists outcomes, including actual saved-data read completion.",
+    "Qualify logo startup only after boot_new_game finishes successfully."
+  ]
+}
