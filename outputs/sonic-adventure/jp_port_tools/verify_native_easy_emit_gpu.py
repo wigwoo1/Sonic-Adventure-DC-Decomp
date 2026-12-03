@@ -7,10 +7,10 @@ from native_gpu_test_support import Failure
 from native_present_test_support import Info
 from verify_native_gpu import png
 I=C.c_int32;U=C.c_uint32;P=C.c_void_p;S=C.c_size_t;F=C.c_float
-def verify_in_game(b,f,present,window,d,check,use_projection=False):
+def verify_in_game(b,f,present,window,d,check,use_projection=False,use_model=False):
     gpu=C.CDLL(b['GPU_DLL']);current=P.in_dll(f,'_nj_current_ctx_');saved=current.value
     context=(U*4)();check(bind(f,'jp_queue_get_context',I,U,P)(0,context)==0,'Easy GPU context snapshot')
-    observations=[];groups=[];saved_matrix=None
+    observations=[];groups=[];saved_matrix=None;invalid_model_cases=0
     if use_projection:
         saved_matrix=(F*16)();bind(f,'njGetMatrix',None,P)(saved_matrix)
         bind(f,'njSetMatrix',None,P,P)(None,(F*16)(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1))
@@ -35,18 +35,37 @@ def verify_in_game(b,f,present,window,d,check,use_projection=False):
                 check(behind.value==(1 if near else 0),'Easy GPU original behind count selects clipping '+name)
                 check(all(tuple(getattr(pt,n) for n in ('x','y','reciprocal_z','intensity'))==want for pt,want in zip(pts,coords)),'Easy GPU projected lit records match geometry '+name)
                 near=int(behind.value>0)
-            check(emit(C.byref(mesh),3,0,pts,3,0,near,C.byref(projection),packets,128,C.byref(written))==0,'Easy original GPU packet emission '+name)
-            check(bind(f,'jp_queue_reserve',I,U,U)(0,1+written.value//32)==0,'Easy GPU reserves complete packet bound '+name)
-            bind(f,'njGetkmPointer',None)();bind(f,'njSetkmColorMode',None,U)(0x00080022)
-            colors=(F*4)(*color);start=bind(f,'njStartVertexNonTexOpaqueIntens',P,P)(colors)
-            check(bool(start),'Easy GPU opens retained intensity header '+name)
-            C.memmove(start,packets,written.value);bind(f,'njEndVertex',None,P)(start+written.value);bind(f,'njSetkmPointer',None)()
+            if use_model:
+                from verify_native_model_preflight import Vec,Material,Model,Span
+                material=Material(0xffff0000 if name=='direct' else 0xff00ff00,0,0,0,0x02000000)
+                model=Model(C.cast(camera,C.POINTER(Vec)),C.cast(normals,C.POINTER(Vec)),3,C.pointer(mesh),C.pointer(material),1,1,Vec(0,0,2),2048)
+                spans=Span(3,0);actual=I(-99)
+                model_draw=bind(f,'jp_easy_draw_model_bounded',I,P,S,S,S,P,S,P,S,P)
+                queue_used=bind(f,'jp_queue_committed_bytes',S,U);before_bytes=queue_used(0)
+                if name=='direct':
+                    for label,point_extent,normal_extent,material_extent,budget in [('points',2,3,1,1<<20),('normals',3,2,1,1<<20),('materials',3,3,0,1<<20),('budget',3,3,1,1)]:
+                        rc=model_draw(C.byref(model),point_extent,normal_extent,material_extent,C.byref(spans),1,C.byref(work),budget,C.byref(actual))
+                        check(rc!=0 and actual.value==-99 and queue_used(0)==before_bytes,'Easy model rejects before packet submission '+label);invalid_model_cases+=1
+                check(model_draw(C.byref(model),3,3,1,C.byref(spans),1,C.byref(work),1<<20,C.byref(actual))==0,'Easy bounded full model entry '+name)
+                check(actual.value==behind.value,'Easy model uses original projection result '+name)
+                written.value=queue_used(0)-before_bytes-32
+                check(written.value==(96 if not near else 128),'Easy model commits actual expected packet bytes '+name)
+                queue_data=bind(f,'jp_queue_data',P,U)(0)
+                actual_packets=C.string_at(queue_data+queue_used(0)-written.value,written.value)
+            else:
+                check(emit(C.byref(mesh),3,0,pts,3,0,near,C.byref(projection),packets,128,C.byref(written))==0,'Easy original GPU packet emission '+name)
+                check(bind(f,'jp_queue_reserve',I,U,U)(0,1+written.value//32)==0,'Easy GPU reserves complete packet bound '+name)
+                bind(f,'njGetkmPointer',None)();bind(f,'njSetkmColorMode',None,U)(0x00080022)
+                colors=(F*4)(*color);start=bind(f,'njStartVertexNonTexOpaqueIntens',P,P)(colors)
+                check(bool(start),'Easy GPU opens retained intensity header '+name)
+                C.memmove(start,packets,written.value);bind(f,'njEndVertex',None,P)(start+written.value);bind(f,'njSetkmPointer',None)()
             check(bind(f,'jp_queue_status',I)()==0,'Easy GPU queue healthy '+name)
             if near:
                 view=[(x/r,y/r,1/r,a,0,0) for x,y,r,a in coords];expect=clip(view)
             else:expect=[(x,y,r,a,0,0) for x,y,r,a in coords]
-            groups.append((expect,(255,0,0) if not near else (0,255,0)))
-            observations.append(dict(case=name,vertices=written.value//32,packet_sha256=hashlib.sha256(packets.raw[:written.value]).hexdigest()))
+            level=254 if use_model else 255
+            groups.append((expect,(level,0,0) if not near else (0,level,0)))
+            observations.append(dict(case=name,vertices=written.value//32,packet_sha256=hashlib.sha256(actual_packets if use_model else packets.raw[:written.value]).hexdigest()))
         check(bind(present,'kmRender',U)()==0,'Easy GPU synthetic frame submitted')
         deadline=time.perf_counter()+10
         while True:
@@ -74,8 +93,8 @@ def verify_in_game(b,f,present,window,d,check,use_projection=False):
                 if edge:continue
                 got=raw[(y*640+x)*4:(y*640+x)*4+3];compared+=1;lit+=any(got)
                 mismatches+=max(abs(a-b) for a,b in zip(got,want))>1
-        png(d/('easy-projected-packet-gpu.png' if use_projection else 'easy-native-packet-gpu.png'),640,480,raw)
-        (d/'easy_emit_gpu.json').write_text(json.dumps(dict(observations=observations,pixels_compared=compared,colored_pixels=lit,mismatched_pixels=mismatches,pixel_sha256=hashlib.sha256(raw).hexdigest(),synthetic_only=True,native_projection_and_lighting=use_projection,actor_shadows_verified=False),indent=2)+'\n')
+        png(d/('easy-model-gpu.png' if use_model else 'easy-projected-packet-gpu.png' if use_projection else 'easy-native-packet-gpu.png'),640,480,raw)
+        (d/'easy_emit_gpu.json').write_text(json.dumps(dict(observations=observations,pixels_compared=compared,colored_pixels=lit,mismatched_pixels=mismatches,pixel_sha256=hashlib.sha256(raw).hexdigest(),synthetic_only=True,native_projection_and_lighting=use_projection,full_bounded_model_entry=use_model,model_invalid_preflight_cases=invalid_model_cases,actor_shadows_verified=False),indent=2)+'\n')
         check(compared>290000 and lit>20000 and mismatches==0,'Easy GPU pixels match independent clipped geometry')
         check(bind(present,'kmFlipFrameBuffer',U)()==0,'Easy GPU frame presented');bind(present,'kmResetPointer',None)()
     finally:

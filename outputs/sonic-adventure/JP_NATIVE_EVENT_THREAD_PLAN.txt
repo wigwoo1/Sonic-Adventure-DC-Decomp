@@ -640,3 +640,27 @@ texture selection/retention, actual shadow asset owner and actor create/step.
 Singular-depth nonfinite projection values still reject at packet drawing.
 Sol High is suitable for the next integration now the math and packet cores
 are verified; switch down from Extra High while keeping the goal active.
+
+Bounded Easy model/material entry now links the verified native projection and
+original packet writers. Original _njEasyDrawModel clipping and material/header
+stages are extracted privately and scalar-rewritten to RZ. The authored entry
+validates model/point/normal/material/mesh spans, indices, UVs and memory budget;
+it prepares all geometry before queue submission and retains textures through
+the existing frame owner. Model counters and the original all-behind early exit
+are retained. Opaque untextured alpha is initialized to one, fixing the original
+uninitialized color read; no full original model byte-equivalence claim is made.
+Source and generated model/material LLVM have zero native FP arithmetic.
+Two opaque untextured synthetic NJS_MODEL fixtures now render through the full
+bounded entry, without manual header creation by the fixture. Original material
+color scaling produces 254 rather than 255 RGB. The direct and near-clipped
+shapes match 298411 compared pixels with zero mismatches. Four invalid span/
+budget cases fail before submission. Full initialized-game regression: 3404
+checks. Screenshot stays local: runtime-v2/easy-model-gpu.png.
+Baseline: work/sonic-adventure/jp-native-easy-model-v2; next links must use
+easy_model_build.command. Evidence: analysis/jp_native_easy_model_verification.json.
+Still open: textured/translucent and multi-mesh runtime qualification, source-
+backed asset spans and SDK-compatible Easy entry points, original shadow asset,
+actor create/step, clip rejection and allocation-failure qualification. A queue
+transport failure after completed batches may leave those batches recorded;
+the caller owns reset/rollback, as the API states. Estimate 10%; goal active.
+Continue Sol High for SDK entry/asset integration and shadows.
