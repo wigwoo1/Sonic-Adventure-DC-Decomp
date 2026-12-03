@@ -292,3 +292,11 @@ recovery. The initialized-game run passes 167 checks including stage teardown
 and parent shutdown. Bitmap pixel output and event playback remain unverified.
 Evidence: analysis/jp_native_texture_number_runtime_verification.json.
 Overall estimate remains 10%; original game DLL and retail assets stay private.
+
+Original bitmap_draw now passes initialized-game GPU readback: event hidden,
+plain opaque band, half-alpha event band (all RGB pixels exact), and loaded
+regular texture with 411 colors confined to its original rectangle. The full
+run passes 199 checks including stage teardown and parent shutdown. Textured
+output is not a byte-for-byte Dreamcast comparison; event playback and dialogue
+remain unverified. Screenshots and game DLL remain private.
+Evidence: analysis/jp_native_bitmap_draw_runtime_verification.json. Estimate 10%.

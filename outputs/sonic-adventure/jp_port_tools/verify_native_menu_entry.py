@@ -35,6 +35,7 @@ def main():
     ap.add_argument('--thread-probe',type=Path)
     ap.add_argument('--stage-stop',action='store_true')
     ap.add_argument('--texture-number',action='store_true')
+    ap.add_argument('--bitmap-draw',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -320,6 +321,9 @@ def main():
         if a.fade_out_pixels:
             from verify_native_fade_out_pixels import verify_in_game
             verify_in_game(b,f,logos,present,window,d,check)
+        if a.bitmap_draw:
+            from verify_native_bitmap_draw import verify_in_game
+            verify_in_game(b,f,present,window,d,check)
         if a.fade_stream:
             from verify_native_fade_stream import verify_in_game
             verify_in_game(f,sound,logos,present,d,check)
