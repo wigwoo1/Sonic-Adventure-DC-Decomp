@@ -1375,3 +1375,16 @@ jp-native-stage-camera-loader-v3; current recipe: stage_camera_loader_build.comm
 Overall approximately 10%; goal active; source baselines preserved. Native
 playability, English localization and later platforms remain unfinished.
 Sol High remains suitable for the next player/camera integration.
+
+
+Original player-to-world camera helper (2026-12-03)
+The pinned Japanese player_turn_to_world routine at 0x8c07d876 now compiles as
+an isolated authored object and links into a fresh Frame DLL while retaining
+the current native matrix/vector providers. A real camera-family linker audit
+has six missing providers, down from seven, with no stubs. Runtime execution
+with initialized matrix-stack/XMTRX state is not yet verified, and the camera
+task, player loop and complete stage startup remain unlinked. See
+JP_NATIVE_PLAYER_TURN_TO_WORLD.txt. Overall project remains approximately 10%;
+the Japanese source baseline is established, but native playability, English
+localization and later platforms remain unfinished. Luna Low is suitable for
+the next bounded dependency recovery.

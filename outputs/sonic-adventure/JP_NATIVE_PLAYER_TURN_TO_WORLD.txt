@@ -1,0 +1,50 @@
+Japanese player_turn_to_world recovery
+========================================
+
+Status: linked into a fresh native Frame research DLL; not runtime-qualified.
+This recovers one real Japanese camera/player dependency. It does not make the
+camera family, player controller, stage or game playable.
+
+Provenance
+----------
+
+Upstream is reshaped/sonic-adventure at pinned commit
+25a3d3154dbe657325e97dbe8c5291086f6af5c0. The exact original function body is
+selected from src/player/player.c and checked against original symbol
+0x8c07d876. The routine copies the incoming vector before transforming it,
+pushes a unit matrix, rotates Z then X then negative Y using the task angles,
+transforms the copied vector, and pops the matrix. Its existing matrix and
+vector SDK providers are retained; no substitute game routine is introduced.
+
+Build and link evidence
+----------------------
+
+The authored builder emits only this routine, compiles it using the established
+native SH4 compatibility headers, and links it into a fresh copy of the current
+stage-camera Frame DLL. The pinned symbol file and original baselines/objects
+are hash-checked and left untouched. In the recorded build, the object SHA-256
+is bd45f6b2c9fc852640278754c5c814b9ff7cca033ae417b43db37cd2df2ab92f. The
+linked Frame DLL SHA-256 is
+31c134d3cbd747a76e5adbc91a354ac37717b41753d17b6836c2131c176893f4.
+
+The real camera-family link audit now reports six unresolved providers,
+down from seven: boss_work, chaos7_camera_entry, e101_r_camera_step,
+eggmobile3_camera_step, shooting_camera_follow and shooting_camera_swing.
+No stubs or force-unresolved flags were used. This is link-level evidence only.
+
+Not yet verified
+----------------
+
+The helper has not yet been called in a native runtime test with initialized
+matrix-stack/XMTRX state. Rotation outputs, aliasing behavior, stack restoration
+and unchanged task state therefore remain to be qualified. No live camera task,
+player loop or stage-start sequence was run. Treat this DLL as an incomplete
+research artifact, not a playable build.
+
+Reproduce from the workspace root with a fresh output directory:
+
+    python -B outputs/sonic-adventure/jp_port_tools/build_native_player_turn_world.py --workspace . --baseline work/sonic-adventure/jp-native-stage-camera-loader-v3 --output work/sonic-adventure/jp-native-player-turn-world-v6
+
+The authored source and this scope document are publishable. Generated game
+source, object files, DLLs, Japanese disc data and retail-derived resources stay
+private.
