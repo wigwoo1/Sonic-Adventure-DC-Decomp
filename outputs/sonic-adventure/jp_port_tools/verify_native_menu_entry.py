@@ -427,7 +427,7 @@ def main():
             count=bind(f,'jp_test_mesh_heights_checks',I)
             for i in range(3):
                 check(probe()==0,'native mesh height semantic fixture '+str(i))
-                check(count()==17,'native mesh height fixture completes all cases '+str(i))
+                check(count()==b['mesh_heights_build']['checks_per_probe'],'native mesh height fixture completes all cases '+str(i))
         if a.bitmap_cancel:
             from verify_native_bitmap_cancel_runtime import verify_in_game
             verify_in_game(f,d,check)
