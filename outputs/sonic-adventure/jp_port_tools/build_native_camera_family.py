@@ -57,7 +57,7 @@ def main():
     assert not d.exists() and d.is_relative_to(r/'work/sonic-adventure')
     b=json.loads((bdir/'build_verification.json').read_bytes())
     assert sha(b['frames_DLL'])==b['frames_DLL_sha256']
-    recipe=next(b[k] for k in ('camera_pushout_build','camera_paths_build','polygon_sweep_build','sdk_inner_product_build','camera_placement_build','camera_support_build','act_lighting_build') if k in b)
+    recipe=next(b[k] for k in ('stage_camera_loader_build','camera_pushout_build','camera_paths_build','polygon_sweep_build','sdk_inner_product_build','camera_placement_build','camera_support_build','act_lighting_build') if k in b)
     link=recipe['command'];kept={p:sha(p) for p in link if p.endswith('.obj')}
     existing={}
     for p in kept:

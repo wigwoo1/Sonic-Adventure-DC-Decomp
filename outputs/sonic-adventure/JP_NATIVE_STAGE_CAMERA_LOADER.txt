@@ -1,0 +1,115 @@
+Native Emerald Coast resource loading and camera ownership, 2026-12-03
+
+Status: VERIFIED bounded loader milestone. Whole project PARTIALLY VERIFIED,
+approximately 10% by weighted milestones; goal active. Japanese matching and
+GCC source baselines remain verified and preserved. Native playable gameplay,
+English localization and later platforms remain unfinished.
+
+What changed
+
+The previously verified native ten-file Emerald Coast loader is now linked into
+the current Frame alongside the qualified camera-volume and camera-area code.
+The current baseline previously had no jp_stage_resources owner. This merge
+adds one authored object, retains all 270 baseline objects and their hashes,
+and reuses the existing PRS decoder, camera globals and area owner. It imports
+the same already qualified read-queue DLL; no second queue or GDFS owner is made.
+
+The retained file schedule is STG01.PRS; SET0100S/SET0101S/SET0102S.BIN;
+CAM0100S/CAM0101S/CAM0102S.BIN; BEACH01.PRS; OBJ_REGULAR.PRS; EFF_REGULAR.PRS.
+It comes from the pinned original Sonic beach loader schedule plus the existing
+regular texture archives. Original queue/GDFS reads fill bounded native buffers;
+the existing native PRS decoder expands the four archives. The loader retains
+its 30-second completion deadline, brief sleeps while waiting, allocation
+bounds and cancellation-before-free behavior.
+
+Once all ten reads and decoding finish, the three camera files are imported
+into the same typed camera areas camera_push_out uses. Only after all imports
+succeed does startup publish ready resources, select the initial camera area
+and commit the actual shared stage IDs. A stage already at Emerald Coast act
+0, 1 or 2 retains that act on reopening. Opening Emerald Coast from a different
+stage selects act zero. An unsupported current Emerald Coast act rejects before
+starting reads. The API currently implements this Sonic schedule only.
+
+jp_stage_resources_select_act selects a loaded area before changing the shared
+stage IDs. Selecting the current act leaves original previous-stage history
+alone. A real act change uses the existing original stage setter, preserving
+its normal previous-stage behavior. Changing acts keeps all three camera files
+alive, with stable and distinct area addresses.
+
+Stage close clears owned camera bindings and file views before releasing
+decoded resources. Callers must retire all camera/render borrowers first.
+This is the existing synchronous stage-resource boundary, not a newly completed
+camera-task destructor or complete stage transition loop. Another loaded camera
+area or an occupied queue prevents takeover. A failed partial camera import
+cleans up this batch without committing stage IDs, and a later open can retry.
+Foreign-thread calls cannot change this resource owner, its views or stage IDs.
+
+Verification
+
+All 383 loader checks pass on the current candidate. The test uses real user
+disc sectors through the actual native GDFS and original read queue. Every byte
+of all ten native resource views matches independent raw-sector reads and the
+separate Python PRS decoder. Three camera files hold 93, 119 and 1 records.
+The source track is opened read-only; no retail file is rewritten.
+
+Eight explicit act selections across two full open/close cycles check:
+the actual shared stage getter and IDs, normal previous-stage history,
+complete camera-file bytes, count values, collision pointers at header +64,
+shared ownership and stable addresses when returning to an act. Separate
+reopen checks preserve act 2, its camera file and previous-stage history.
+Invalid acts, unsupported stages, absent/uninitialized queues, an occupied
+queue, a pre-existing camera area, foreign callers and invalid views reject
+without taking over their state. Closing twice is safe; all raw views become
+unavailable, owned camera pointers become null and stable camera storage clears.
+
+A private in-memory GDFS directory copy changes one camera entry's file size
+to 63 bytes. Actual queued reads complete, then camera import fails after an
+earlier camera area was imported. Cleanup retires all partial areas and views,
+leaves no live file handles/queue requests, and preserves stage IDs. Restoring
+the copied metadata permits a fresh successful open, act change and close.
+This test does not modify the track or replace a read with a successful stub.
+
+The final build also passes all 4,410 camera-volume checks, including 914
+complete original instruction calls and three retail camera layouts, and all
+5,370 initialized-game regression checks including Win32 presentation. These
+overlapping assertions are not counts of unique routines or whole-game coverage.
+Prior geometry/path objects and proofs remain intact. Diagnostic rendering
+retains its earlier scope; this change introduces no playable stage screenshot.
+
+The 96-body camera-mode family compiles against the actual current recipe.
+The ordinary link audit still reports seven real missing providers: boss_work,
+chaos7_camera_entry, e101_r_camera_step, eggmobile3_camera_step,
+player_turn_to_world, shooting_camera_follow and shooting_camera_swing.
+No production placeholders or unresolved-symbol bypasses are supplied.
+
+Limits and next work
+
+The tests prove the resource-owner/camera-area data flow and lifecycle boundary.
+They do not run a complete original stage_start, live camera-mode task, player
+controller, boss, stage transition or gameplay loop. Other characters/stages,
+character-file fallback, loader errors in a playable UI, live-task retirement,
+OS cancellation failure and timeout recovery remain to be integrated/qualified.
+The earlier pending-buffer retention logic is preserved; new cancellation-failure
+or forced-timeout experiments were not added in this milestone.
+
+Current private candidate: jp-native-stage-camera-loader-v3/build_verification.json.
+CURRENT Frame link recipe: stage_camera_loader_build.command. Inherited older
+recipes omit this loader. Camera compile: jp-native-camera-family-v14; actual
+link audit: jp-native-camera-family-link-audit-v12. Public evidence:
+analysis/jp_native_stage_camera_loader_verification.json.
+
+Reproduce from the workspace root with fresh output directories:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_stage_camera_loader.py --workspace . --baseline work/sonic-adventure/jp-native-camera-pushout-v7 --loader work/sonic-adventure/jp-native-emerald-loader-wait-v1 --output work/sonic-adventure/STAGE_CAMERA_LOADER_BUILD
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_stage_camera_loader.py --workspace . --build work/sonic-adventure/STAGE_CAMERA_LOADER_BUILD --track "PATH_TO_JP_TRACK03.BIN" --output work/sonic-adventure/STAGE_CAMERA_LOADER_BUILD/stage-camera-verification
+The builder checks the previous qualified loader source/metadata, retained
+schedule/deadline, matching queue DLL, current baseline and all kept objects.
+It normalizes generated Windows line endings before applying exact source
+adaptations. The previous source, proofs and snapshots stay unchanged.
+
+Only reviewed authored adapter/workflows, documentation and proof metadata are
+published. Retail data, original external bodies, generated game sources,
+captures and combined game DLLs remain private. Eligible public support builds
+are unchanged and keep their existing incomplete research prerelease.
+Next: recover player_turn_to_world and remaining real camera providers, then
+connect complete stage/player/camera task startup. Sol High remains suitable;
+Luna Low is suitable for routine documentation and receipt checks.

@@ -1356,3 +1356,22 @@ Current private candidate: jp-native-camera-pushout-v7; current Frame recipe:
 camera_pushout_build.command. Overall approximately 10%; goal active. Source
 baselines preserved; native gameplay, English and later platforms unfinished.
 Sol High remains appropriate for stage/player integration.
+
+
+Native stage resource/camera ownership integration (2026-12-03)
+The verified ten-file Sonic Emerald Coast loader is now in the current Frame,
+with the existing queue, GDFS, PRS and camera-area owners. It imports all three
+camera files, selects the initial/changed act, and retires owned camera bindings
+on close. Reopens preserve the current act and previous-stage history. All
+383 loader checks pass against real disc reads and independent Python PRS
+decoding, including partial-import rollback, restart and foreign-thread checks.
+All 270 baseline objects remain unchanged. Camera regressions (4,410 checks,
+914 original calls) and initialized-game regressions (5,370) pass. Full stage/
+camera/player task startup is still unfinished. The 96-body camera-mode family
+compiles; its ordinary link audit still has seven missing real providers.
+See JP_NATIVE_STAGE_CAMERA_LOADER.txt and
+analysis/jp_native_stage_camera_loader_verification.json. Current private build:
+jp-native-stage-camera-loader-v3; current recipe: stage_camera_loader_build.command.
+Overall approximately 10%; goal active; source baselines preserved. Native
+playability, English localization and later platforms remain unfinished.
+Sol High remains suitable for the next player/camera integration.
