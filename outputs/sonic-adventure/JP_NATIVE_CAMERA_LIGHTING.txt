@@ -1,0 +1,117 @@
+Original camera view and directional-light application (2026-12-03)
+
+Status: VERIFIED for this integration milestone. Whole project approximately
+10% of weighted milestones; goal active. Japanese matching/GCC source baselines
+remain verified. Full native gameplay, English integration, enhancements, VMU
+features and later platforms remain incomplete. No playable PC executable.
+
+The original camera_apply_view and light_apply now connect the previously
+recovered camera system to the shared native view and directional lighting.
+The task-work branch applies roll/pitch/yaw and position plus accumulated
+offsets, sets the actual view, consumes those offsets and applies lighting.
+The animated branch uses the real njCameraAction closure and then applies
+lighting; its original treatment of offsets is preserved. An authored native
+wrapper, jp_camera_apply_view, exposes the private original helper for the
+remaining camera-task integration. The original bodies stay external at pinned
+revision 25a3d3154dbe657325e97dbe8c5291086f6af5c0.
+
+Three complete original SDK C setters and their private color-scale helpers
+are added: njSetLightIntensity, njSetLightColor and njSetLightDirection. An
+authored typed contract implements the assembly njSetLightAngle. Native light
+records have a 64-bit function pointer, so their size is 352 rather than the
+original 344 bytes. Comparisons explicitly translate the pointer-bearing part
+and preserve all other fields and padding; SH-4 byte offsets are not used as
+native field offsets. The angle setter preserves ltcal.rate and packs the
+original low angle halves into reserve.
+
+Shared file and numerical state
+The original GCC sources_file group is retained as one 5,712-byte owner.
+Its light_ry and light_rz members remain at 0x5a0 and 0x5a4. Native COFF aliases
+export those names at the actual member addresses, preserving access by future
+stage modules. There are no disconnected copies of the light angles. The
+pointer-free file layout, including its buffer at 0x650, remains intact.
+Existing view, camera-control, matrix, normalizer, Easy-light and renderer
+providers are reused; no duplicate view or matrix owner is added.
+
+Seventeen floating-point operators and two angle conversions route through
+qualified RZ/DN1 value helpers. Instruction comparison found that SHC's shipped
+0.1F and 1.44F constants are 0x3dcccccc and 0x3fb851eb, slightly below the host's
+nearest-rounded literals. The builder validates their actual MOVA pool words
+at 0x8c013654 and 0x8c01365c in the local matching executable, then spells the
+constants exactly in private generated C. The original add/multiply sequence
+is unchanged. Five new LLVM units contain zero residual native floating-point
+arithmetic, comparisons or conversions. Original source files are unmodified.
+
+Qualification
+Whole original instruction execution passed 7,171 checks across 768 complete
+calls: 128 each for the four light setters and 256 camera_apply_view calls.
+Both original FPU banks, task-based and animated camera branches, all actual
+camera/light dependencies, native pointer translations, full light records,
+view/stack arenas and guards, active/stored matrices, clipping/projection,
+offset consumption, directional shading and Easy-light values are checked.
+The actual original draw_take_point_lights executes with an empty queue and
+valid original draw_work/GBR state. No game/SDK dependency body is hooked.
+Numerical instruction services remain models, not new hardware measurements.
+
+The initialized-game regression suite passed 4,863 checks. Three earlier Sonic
+captures still match their previous references exactly. An additional three
+GPU captures now use original camera_apply_view and light_apply, with the
+local SL_10B.BIN source lighting and PL_10B.BIN palette, genuine Sonic model,
+original motion, actor steps and existing owned body/shadow rendering. Each
+frame contains 1,003 triangles in 54 batches, with distinct poses and pixels.
+Camera pose fitting is fixture setup; rendered view/light state then comes
+from the original functions rather than direct replacement matrix writes.
+
+The camera renderer fixture restores complete shared lighting/file/view/control
+records, owner pointers, matrix-stack arena/depth and action state. Exact checks
+verify that cleanup. Existing asset/capture rejection, terminal kmRender error
+notification and orderly initialized-parent shutdown pass. All 251 previous
+Frame objects and twenty-two other runtime DLLs retain hashes. Nineteen COFF
+checks confirm single providers and the real grouped aliases. Compilation and
+linking produce zero diagnostics. Previous public verifiers are preserved at
+their historical hashes under the previous SDK-camera build's proof snapshot.
+
+Limits
+The GPU scene still uses a fitted camera and synthetic flat/sloped floor. It
+does not run a complete stage, the full camera task or real camera-mode and
+collision tables. Directional-light record/down-vector seeding is fixture
+setup. Actual light_load_act, njCreateLight ownership, card/disc initialization
+and stage lifecycle remain open. The source-file copy in this test does not
+establish that production loader/lifetime path.
+
+The existing upstream GCC draw_take_point_lights provider has no point-light
+queue implementation. Comparison here covers the original empty-queue case;
+general point-light rendering remains unfinished. Valid records, initialized
+stack/view state, sufficient stack capacity and borrowed source lifetimes are
+still required. Sampled finite RZ/DN1 contracts do not prove all floating-point
+inputs, FPSCR/trap behavior, arbitrary aliasing or whole-game numerical policy.
+Dynamic event-module camera data lifetimes remain open.
+
+Private qualified build: work/sonic-adventure/jp-native-camera-lighting-v7
+Current Frame link recipe: camera_lighting_build.command. Earlier recipes omit
+later objects. Build metadata is immutable build-time evidence; the separate
+analysis/jp_native_camera_lighting_verification.json records completed runtime
+qualification, input/source/binary/proof hashes, cases, images and limitations.
+The old proofs, original inputs and earlier build attempts are preserved.
+
+Reproduction (PowerShell from the workspace root; private baseline required):
+python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_lighting.py --workspace . --baseline work/sonic-adventure/jp-native-sdk-camera-motion-v2 --output work/sonic-adventure/jp-native-camera-lighting-NEW
+
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_camera_lighting.py --workspace . --build work/sonic-adventure/jp-native-camera-lighting-NEW --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --numeric-dll work/sonic-adventure/build/sh4_vector_numeric.dll --output work/sonic-adventure/jp-native-camera-lighting-NEW/original-comparison
+
+Run verify_native_menu_entry.py against the new build with the local JP track,
+assets, transition DLL and full previous regression options. Add
+--camera-view-gpu alongside --event-actor-gpu, --actor-auto-render,
+--actor-capture-guard, --event-assets, --event-capture-guard, --event-camera and
+--event-present-error. Use fresh directories. The camera-view subdirectory
+contains its additional local captures and event_actor_gpu.json.
+
+Next: recover actual act-lighting initialization/loading and light creation,
+then real camera-task/stage tables and native event-module lifetimes toward
+complete scenes and gameplay. Preserve this grouped source owner when adding
+file readers and stage-module light-angle references. Sol High suits the
+integration; Luna Low suits routine documentation/checks. No escalation or
+goal pause was needed. Public updates contain authored code/tools/docs/proof;
+retail inputs/assets, derived images, generated external source and combined
+game/data DLLs remain private. Public support builds remain incomplete
+research artifacts, not a playable game.

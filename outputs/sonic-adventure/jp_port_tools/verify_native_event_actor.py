@@ -17,7 +17,7 @@ def verify_in_game(f,d,check):
         check(heap()==before,'Original actor destruction restores full heap and largest block '+str(repeat))
     (d/'event_actor.json').write_text(json.dumps({'status':0,'checks_per_probe':counts,'heap_baseline':before,'genuine_character_draw':False},indent=2)+'\n')
 
-def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=False,capture_guard=False,script_assets=False,event_capture=False):
+def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=False,capture_guard=False,script_assets=False,event_capture=False,camera_view=False):
     from verify_native_motion_store import View,Info as MotionInfo
     from verify_native_motion_data import Entry
     from verify_native_easy_object import Object
@@ -73,6 +73,14 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
     for i in range(names.nbTexture):words[i]=Record.from_address(lookup(listing,i)).texparambuffer&0x1fffff
     matrix=bind(f,'njGetMatrix',None,P);setmatrix=bind(f,'njSetMatrix',None,P,P);saved_matrix=(F*16)();matrix(saved_matrix)
     screen=(F*5).in_dll(f,'_nj_screen_');saved_screen=list(screen)
+    camera_saved=None;raw_sources=None
+    if camera_view:
+        light_state=(C.c_ubyte*bind(f,'jp_test_camera_light_bytes',U)())();bind(f,'jp_test_camera_light_save',None,P)(light_state)
+        owners={n:P.in_dll(f,n) for n in ('_nj_view_','_nj_base_matrix_ptr_','_nj_current_matrix_ptr_','camera_action')}
+        camera_saved=dict(light=light_state,pointers={n:v.value for n,v in owners.items()},depth=I.in_dll(f,'_stack_size_').value,maximum=I.in_dll(f,'_max_stack_size_').value,
+            arena=C.string_at(owners['_nj_base_matrix_ptr_'].value,I.in_dll(f,'_max_stack_size_').value*64),
+            records={n:bytes((C.c_ubyte*size).in_dll(f,n)) for n,size in [('view',120),('_nj_view_matrix_',64),('_nj_camera_matrix_',64),('camera_control_record',bind(f,'jp_test_camera_record_bytes',U,U)(0))]},
+            action_state=I.in_dll(f,'camera_action_state').value,action_frame=F.in_dll(f,'camera_action_frame').value)
     floats={n:F.in_dll(f,n) for n in ('_nj_scr_aspect_x_','_nj_scr_aspect_y_','port_draw_aspect','port_view_aspect','_nj_near_clip_','_nj_far_clip_')};saved_floats={n:v.value for n,v in floats.items()}
     step=I.in_dll(f,'frame_step');later=I.in_dll(f,'frame_later_draws');saved_phase=step.value,later.value
     callback=P.in_dll(f,'_nj_motion_callback_');saved_callback=callback.value;current_ctx=P.in_dll(f,'_nj_current_ctx_');saved_context=current_ctx.value
@@ -110,7 +118,14 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
         bind(f,'njEndVertex',None,P)(start);bind(f,'njSetkmPointer',None)();reset()
         check(bind(f,'jp_regular_load',I,I)(0)==0,'Actor scene loads original regular shadow texture owner');regular=True
         disc=Disc(track);fad,count,isdir=disc.files()['PL_10B.BIN'];assert not isdir and count<=24576
-        raw_palette=disc.sectors(fad,(count+2047)//2048);disc.f.close();C.memmove(palette,raw_palette,len(raw_palette))
+        raw_palette=disc.sectors(fad,(count+2047)//2048)
+        if camera_view:
+            fad,count,isdir=disc.files()['SL_10B.BIN'];check(not isdir and 0x5c0<=count<=0x1650,'Camera scene reads original local stage lighting file within shared owner')
+            raw_sources=disc.sectors(fad,(count+2047)//2048);check(len(raw_sources)<=0x1650,'Sector-rounded lighting file fits original grouped source record')
+            grouped=(C.c_ubyte*0x1650).in_dll(f,'sources_file');C.memmove(grouped,raw_sources,len(raw_sources))
+            ry,rz=struct.unpack_from('<ii',raw_sources,0x5a0);r,g,blue,specular,diffuse,ambient=struct.unpack_from('<6f',raw_sources,0x5a8)
+            bind(f,'jp_test_camera_light_seed',None,I,I,P)(ry,rz,(F*6)(specular,diffuse,ambient,r,g,blue))
+        disc.f.close();C.memmove(palette,raw_palette,len(raw_palette))
         screen[:]=[500,640,480,320,240]
         for n in floats:floats[n].value=1 if 'aspect' in n else 1 if 'near' in n else 10000
         bind(f,'draw_model_init',None)();bind(f,'draw_set_light',None,F,F,F)(.866025,-.6,0)
@@ -124,11 +139,24 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
             check(heap()==before_heap,'Actor camera measurement destroys task/event/collision queues');pose_hashes.append(hashlib.sha256(b''.join(poses)).hexdigest())
         # Match njClearMatrix's normal Ninja basis: both X and Y are negated.
         # Negating only Y reflects winding and hides the upward-facing shadow.
-        body_world.extend([(-12,0,-12),(12,0,12)]);setmatrix(None,(F*16)(-1,0,0,0,0,-1,0,0,0,0,1,0,0,0,0,1))
-        bind(f,'njRotateX',None,P,I)(None,-0x1000);bind(f,'njRotateY',None,P,I)(None,-0x3000);rotation=(F*16)();matrix(rotation)
+        body_world.extend([(-12,0,-12),(12,0,12)])
+        if camera_view:
+            bind(f,'njInitView',None,P)((C.c_ubyte*120).in_dll(f,'view'));I.in_dll(f,'camera_action_state').value=0
+            apply_work=bind(f,'jp_test_camera_view_work',None,P,P,P);camera_angles=(I*3)(-0x1000,-0x3000,0);zero=(F*3)(0,0,0)
+            apply_work(zero,camera_angles,zero)
+        else:
+            setmatrix(None,(F*16)(-1,0,0,0,0,-1,0,0,0,0,1,0,0,0,0,1))
+            bind(f,'njRotateX',None,P,I)(None,-0x1000);bind(f,'njRotateY',None,P,I)(None,-0x3000)
+        rotation=(F*16)();matrix(rotation)
         rotated=[tuple(x*rotation[j]+y*rotation[4+j]+z*rotation[8+j] for j in range(3)) for x,y,z in body_world]
         lo=[min(p[i] for p in rotated) for i in range(3)];hi=[max(p[i] for p in rotated) for i in range(3)]
         camera=(F*16)(*rotation);camera[12]=-(lo[0]+hi[0])/2;camera[13]=-(lo[1]+hi[1])/2;camera[14]=-lo[2]+max(hi[0]-lo[0],hi[1]-lo[1])*1.8
+        if camera_view:
+            camera_position=(F*3)(*[-sum(camera[12+j]*rotation[4*i+j] for j in range(3)) for i in range(3)])
+        def apply_camera():
+            if camera_view:
+                apply_work(camera_position,camera_angles,zero);matrix(camera)
+            else:setmatrix(None,camera)
         step.value=0;callback.value=saved_callback
         if automatic:
             scope_begin=bind(f,'jp_actor_render_scope_begin',I);scope_end=bind(f,'jp_actor_render_scope_end',I);guard_clear=bind(f,'jp_actor_render_clear_error',None)
@@ -168,7 +196,7 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
             else:
                 check(bind(f,'jp_model_reserve',I,P)(C.byref(bound))==0 and bind(f,'jp_queue_reserve',I,U,U)(1,bound.translucent+shadow_bound)==0,'Actor reserves full original body plus bounded shadow before raw writers')
                 check(bind(f,'jp_frames_prepare_textures',I,P,U)(words,len(words))==0,'Actor frame retains every genuine body texture before drawing')
-            setmatrix(None,camera);observation=Observation();code=scene(action_view.data,listing,frame,sloped,C.byref(observation))
+            apply_camera();observation=Observation();code=scene(action_view.data,listing,frame,sloped,C.byref(observation))
             check(code==0 and observation.checks==(10 if script_assets else 8),'Original actor step renders genuine body and shadow '+str((frame,sloped))+' result '+str(code))
             if automatic:
                 after_guard=guard_info();check(after_guard.status==0 and after_guard.scopes==0 and after_guard.raw_calls-before_guard.raw_calls==28,'Normal actor callback automatically validates/reserves all 28 body models')
@@ -190,7 +218,7 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
                 # when retrying the same frame, rather than inheriting a later
                 # draw's state and changing the Easy shadow's shading mode.
                 check(bind(f,'jp_queue_set_context',I,U,P)(0,incoming_context)==0 and bind(f,'jp_queue_select_context',I,U)(0)==0,'Actor recovery restores caller frame-start context')
-                setmatrix(None,camera);code=scene(action_view.data,listing,frame,sloped,C.byref(observation))
+                apply_camera();code=scene(action_view.data,listing,frame,sloped,C.byref(observation))
                 for lane in (0,1):
                     after_packets=C.string_at(bind(f,'jp_queue_data',P,U)(lane),bind(f,'jp_queue_committed_bytes',S,U)(lane))
                     (d/('actor-before-rejection-'+str(lane)+'.bin')).write_bytes(before_packets[lane]);(d/('actor-after-recovery-'+str(lane)+'.bin')).write_bytes(after_packets)
@@ -202,7 +230,7 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
                 from verify_native_event_capture import verify_recording
                 def redraw():
                     check(bind(f,'jp_queue_set_context',I,U,P)(0,incoming_context)==0 and bind(f,'jp_queue_select_context',I,U)(0)==0,'Event recovery restores complete frame-start context')
-                    setmatrix(None,camera);code=scene(action_view.data,listing,frame,sloped,C.byref(observation))
+                    apply_camera();code=scene(action_view.data,listing,frame,sloped,C.byref(observation))
                     check(code==0 and observation.checks==(10 if script_assets else 8) and heap()==before_heap,'Original actor redraw after event recording retirement result '+str(code))
                 verify_recording(f,d,check,sample_index,action_view.data,listing,redraw)
             if script_assets:
@@ -244,10 +272,13 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
                 for i in range(names.nbTexture):words[i]=Record.from_address(lookup(listing,i)).texparambuffer&0x1fffff
         check(len(set(pose_hashes))==3 and len({v['pixel_sha256'] for v in images})==3,'Actor genuine keyed motion and sloped-ground samples produce distinct poses and GPU images')
         check(canonical_hash()==canonical_before,'Actor drawing preserves every original canonical model record')
-        if automatic:
+        if automatic and not camera_view:
             reference=json.loads((Path(__file__).parents[1]/'analysis/jp_native_event_actor_verification.json').read_bytes())['GPU']['images']
             check([v['pixel_sha256'] for v in images]==[v['pixel_sha256'] for v in reference],'Automatic native model guards preserve every reference GPU pixel in all three samples')
         (d/'event_actor_gpu.json').write_text(json.dumps({'status':0,'images':images,'pose_sha256':pose_hashes,'canonical_model_sha256':canonical_before,'palette_sha256':hashlib.sha256(raw_palette).hexdigest(),'camera':list(camera),'depth_test':'GREATER reciprocal depth against zero clear','explicit_full_model_reservation':not automatic,'automatic_actor_model_guard':automatic,'actor_frame_capture_guard':capture_guard,'automatic_script_asset_ownership':script_assets,'source_retirements_before_GPU':source_retirements,'capture_rejection_tests':capture_rejections,'guard':{n:getattr(guard_info(),n) for n,_ in GuardInfo._fields_} if automatic else None,'actual_event_actor_step':True,'original_character_and_motion':True,'world_geometry':'synthetic flat/sloped floor; no stage module','playable':False},indent=2)+'\n')
+        if camera_view:
+            report=json.loads((d/'event_actor_gpu.json').read_bytes());report.update(camera_pipeline='original_camera_apply_view_and_light_apply',source_lighting_sha256=hashlib.sha256(raw_sources).hexdigest(),camera_position=list(camera_position),camera_angles=list(camera_angles),full_light_initialization_or_point_light_rendering_verified=False)
+            (d/'event_actor_gpu.json').write_text(json.dumps(report,indent=2)+'\n')
     finally:
         if trace is not None:bind(trace,'jp_fault_trace_end',None)()
         callback.value=saved_callback;reset()
@@ -255,8 +286,21 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
         if action_view.token:release(action_view.token)
         if model_view.token:release(model_view.token)
         if character_lease:bind(f,'jp_character_textures_release',I,U)(0)
+        if camera_saved:
+            bind(f,'jp_test_camera_light_restore',None,P)(camera_saved['light'])
+            C.memmove(camera_saved['pointers']['_nj_base_matrix_ptr_'],camera_saved['arena'],len(camera_saved['arena']))
+            for n,value in camera_saved['pointers'].items():P.in_dll(f,n).value=value
+            I.in_dll(f,'_stack_size_').value=camera_saved['depth'];I.in_dll(f,'_max_stack_size_').value=camera_saved['maximum']
+            I.in_dll(f,'camera_action_state').value=camera_saved['action_state'];F.in_dll(f,'camera_action_frame').value=camera_saved['action_frame']
+            for n,raw in camera_saved['records'].items():C.memmove((C.c_ubyte*len(raw)).in_dll(f,n),raw,len(raw))
         screen[:]=saved_screen
         for n,value in saved_floats.items():floats[n].value=value
         step.value,later.value=saved_phase;setmatrix(None,saved_matrix);C.memmove(palette,saved_palette,len(saved_palette));bind(f,'draw_model_init',None)();bind(f,'draw_put_shading',None,P)(C.byref(shading));bind(f,'jp_easy_light_restore',None,P)(C.byref(light_work))
         for lane in (0,1):bind(f,'jp_queue_set_context',I,U,P)(lane,contexts[lane])
         current_ctx.value=saved_context;texlist.value=saved_texlist;bind(f,'njGetkmPointer',None)();bind(f,'njFogEnable',None)();bind(f,'njSetBackColor',None,U,U,U)(0,0,0)
+    if camera_saved:
+        restored=(C.c_ubyte*len(camera_saved['light']))();bind(f,'jp_test_camera_light_save',None,P)(restored)
+        check(bytes(restored)==bytes(camera_saved['light']) and all(bytes((C.c_ubyte*len(raw)).in_dll(f,n))==raw for n,raw in camera_saved['records'].items()),'Camera renderer fixture restores whole lighting/file/view/control records')
+        check(all(P.in_dll(f,n).value==value for n,value in camera_saved['pointers'].items()) and C.string_at(camera_saved['pointers']['_nj_base_matrix_ptr_'],len(camera_saved['arena']))==camera_saved['arena'] and I.in_dll(f,'_stack_size_').value==camera_saved['depth'] and I.in_dll(f,'_max_stack_size_').value==camera_saved['maximum'] and I.in_dll(f,'camera_action_state').value==camera_saved['action_state'] and F.in_dll(f,'camera_action_frame').value==camera_saved['action_frame'],'Camera renderer fixture restores actual stack arena, owner pointers and action state')
+        report=json.loads((d/'event_actor_gpu.json').read_bytes());report['camera_and_light_state_restored']=True
+        (d/'event_actor_gpu.json').write_text(json.dumps(report,indent=2)+'\n')

@@ -70,6 +70,7 @@ def main():
     ap.add_argument('--event-controls',action='store_true')
     ap.add_argument('--camera-overrides',action='store_true')
     ap.add_argument('--event-camera',action='store_true')
+    ap.add_argument('--camera-view-gpu',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -537,6 +538,9 @@ def main():
         if a.event_actor_gpu:
             from verify_native_event_actor import verify_scene as verify_actor_scene
             verify_actor_scene(b,f,present,window,d,a.track,check,a.native_trace,automatic=a.actor_auto_render,capture_guard=a.actor_capture_guard,script_assets=a.event_assets,event_capture=a.event_capture_guard)
+            if a.camera_view_gpu:
+                camera_output=d/'camera-view';camera_output.mkdir()
+                verify_actor_scene(b,f,present,window,camera_output,a.track,check,a.native_trace,automatic=a.actor_auto_render,capture_guard=a.actor_capture_guard,script_assets=a.event_assets,event_capture=a.event_capture_guard,camera_view=True)
         if a.bitmap_cancel:
             from verify_native_bitmap_cancel_runtime import verify_in_game
             verify_in_game(f,d,check)

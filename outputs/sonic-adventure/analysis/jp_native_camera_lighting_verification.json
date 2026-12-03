@@ -1,0 +1,620 @@
+{
+  "status": "VERIFIED for camera view and directional-light application milestone",
+  "runtime_checks": 4863,
+  "original_instruction_comparison_checks": 7171,
+  "original_complete_calls": 768,
+  "per_function_original_calls": {
+    "njSetLightIntensity": 128,
+    "njSetLightColor": 128,
+    "njSetLightDirection": 128,
+    "njSetLightAngle": 128,
+    "camera_apply_view": 256
+  },
+  "original_dependencies_executed": [
+    "camera_apply_view",
+    "draw_set_light",
+    "draw_take_point_lights",
+    "light_apply",
+    "njCameraAction",
+    "njSetCamera",
+    "njSetEasyLight",
+    "njSetEasyLightColor",
+    "njSetEasyLightIntensity",
+    "njSetLightAngle",
+    "njSetLightColor",
+    "njSetLightDirection",
+    "njSetLightIntensity",
+    "njSetView"
+  ],
+  "original_dependency_hooks_used": false,
+  "original_source_sha256": {
+    "src/camera/camera.c": "3d1a511ae055b67d5ee1bdd8a93ac5ec23617283f04168ae99ae3f949d2edc17",
+    "src/save/card.c": "b6e4aeca2961d5a2b03edaff6524783290cb0d8c12f2a8b33d62f7333146a437",
+    "src/main.h": "bd11458c62c166e1667d3e1e5838a8bf6d3b2a6fd9be1ea56c7fdab079f42441",
+    "sdk/include/ninja.h": "6de0da2d753fd2908112a2e5328e8e37902e7d9001efed88ef1c7e7733b4d5be",
+    "sdk/include/njtypes.h": "352284340c6c8a1a030cd58cd5afb4945d861a0d1a30e487892e963a9ca19799",
+    "src/system/task.h": "8473abcbd95bd92aaed241e7c349ea41b5a00814b751a0e7e29e5004557b26df",
+    "sdk/ninja/njSetLightIntensity.c": "81072c60b76e981942aecbdb6130a8dfd479d656be63b2eb56c4dbb3bf5df7c1",
+    "sdk/ninja/njSetLightColor.c": "c5dacd92f373c829bd42d2768770f288ba19c686a3bbdce555e64149c820360d",
+    "sdk/ninja/njSetLightDirection.c": "9452aba60739aeb2c6d9ceeea5c245546623213a86adf3fefe8e914215f761ba",
+    "sdk/ninja/njSetLightAngle.c": "70751728e3d9e6ce6e11bd442fdcba085c653462a0c60cc1c4266649a62f9870"
+  },
+  "original_bodies_sha256": {
+    "light_apply": "397d3c28a586b403fc9e03ff0967a0a8a5902c5e69ab516312bbdb4f0dbf16ca",
+    "camera_apply_view": "18672a374bf329bd51be031d8e7dfcd5eebcec62f8c1b91746c3cee5cb419736"
+  },
+  "public_functions": [
+    "light_apply",
+    "njSetLightIntensity",
+    "njSetLightColor",
+    "njSetLightDirection",
+    "njSetLightAngle"
+  ],
+  "units": {
+    "camera_lighting": {
+      "functions": [
+        "light_apply",
+        "camera_apply_view"
+      ],
+      "arithmetic_rewrite": {
+        "operators_rewritten": {
+          "add": 4,
+          "multiply": 3,
+          "divide": 2
+        },
+        "total_operators_rewritten": 9,
+        "exact_constant_macro_nodes": 0,
+        "functions": [
+          "camera_apply_view",
+          "light_apply"
+        ]
+      },
+      "cast_rewrite": {
+        "IntegralToFloating": 0,
+        "FloatingToIntegral": 2
+      },
+      "generated_source_sha256": {
+        "camera_lighting_external.c": "1a51c531fd6733ff8013a2e33cee0be3c3cb0e450788e8f05c1c1deafb660c60",
+        "camera_lighting_flat.c": "6ee3718c018e62ba3c660a03bc57c3a025c5071f120453ab197fa88f4534e50c",
+        "camera_lighting_native.c": "dd4aef48f0db5a60cdfa29190f76939352ed4abf425590016f70d5c2268afb69",
+        "camera_lighting.ll": "619a39a02a5b2e35b180f02958dc46b982cd46cc3540e22c7cea1ae95589aeb3"
+      }
+    },
+    "njSetLightIntensity": {
+      "functions": [
+        "njSetLightIntensity",
+        "scale_color"
+      ],
+      "arithmetic_rewrite": {
+        "operators_rewritten": {
+          "multiply": 4
+        },
+        "total_operators_rewritten": 4,
+        "exact_constant_macro_nodes": 0,
+        "functions": [
+          "njSetLightIntensity",
+          "scale_color"
+        ]
+      },
+      "cast_rewrite": {},
+      "generated_source_sha256": {
+        "njSetLightIntensity_external.c": "08feb8ed41d1969ee024a4d68c64d33f2302dc92590c0383f994fbdb12c47429",
+        "njSetLightIntensity_flat.c": "020b82d15edbcf54e4c4f3d2fdd76f206244df5acb5ed8b3237fb232ed1a8a31",
+        "njSetLightIntensity_native.c": "6b734c045576ec35509fd3e871e87e05a5e2e6c6b0764b8392fd76bd74a81325",
+        "njSetLightIntensity.ll": "7806e7eb243b3b793dc8c4be0c020b549ec7f1f3ad81ce640db4426ecfd8679b"
+      }
+    },
+    "njSetLightColor": {
+      "functions": [
+        "njSetLightColor",
+        "scale_color"
+      ],
+      "arithmetic_rewrite": {
+        "operators_rewritten": {
+          "multiply": 4
+        },
+        "total_operators_rewritten": 4,
+        "exact_constant_macro_nodes": 0,
+        "functions": [
+          "njSetLightColor",
+          "scale_color"
+        ]
+      },
+      "cast_rewrite": {},
+      "generated_source_sha256": {
+        "njSetLightColor_external.c": "ac4b0a73defaa4ada50f1fb2a295ff306f51031381494b1fd79b4133c1336168",
+        "njSetLightColor_flat.c": "3b5994ada511b0de35d4a17291645d1ffd7e2a1553fe7e374ebdc2be50ec9e20",
+        "njSetLightColor_native.c": "76e402fc5235f940c733bd16ebf2d1d015924621b3a43cd91e4504581f3b5ca8",
+        "njSetLightColor.ll": "4e0e8c25b69ac191697184f50532a1e77ccd905b876f4bcaf54bd1eb68d335d3"
+      }
+    },
+    "njSetLightDirection": {
+      "functions": [
+        "njSetLightDirection"
+      ],
+      "arithmetic_rewrite": {
+        "operators_rewritten": {},
+        "total_operators_rewritten": 0,
+        "exact_constant_macro_nodes": 0,
+        "functions": [
+          "njSetLightDirection"
+        ]
+      },
+      "cast_rewrite": {},
+      "generated_source_sha256": {
+        "njSetLightDirection_external.c": "528f4d2353a65bad1f323bc916673e578327f42b74e8ce479f958de1d4431096",
+        "njSetLightDirection_flat.c": "599f3e0fab1364f1a5b0b870b3fb79700f2b0d0b540d5a06fb3b67a3149177ef",
+        "njSetLightDirection_native.c": "599f3e0fab1364f1a5b0b870b3fb79700f2b0d0b540d5a06fb3b67a3149177ef",
+        "njSetLightDirection.ll": "ee65acb6b429b5c47f0eb1ee79d73602a04868c8ed28ce2191b3ce23b168f5a3"
+      }
+    }
+  },
+  "shipped_scalar_literals": {
+    "0.1F": {
+      "word": "0x3dcccccc",
+      "native_literal": "0x1.9999980000000p-4F",
+      "original_pool_addresses": [
+        "0x8c013654"
+      ]
+    },
+    "1.44F": {
+      "word": "0x3fb851eb",
+      "native_literal": "0x1.70a3d60000000p+0F",
+      "original_pool_addresses": [
+        "0x8c01365c"
+      ]
+    }
+  },
+  "literal_reference_binary_sha256": "e038db9029bc0ea8ffdb8ec8fc2e0690d1c324f5f7179f3dc58f56574b1aeeaf",
+  "native_grouped_source_alias_assembly_sha256": "851ad22fa5de53cfe4e84181f725581fb09e680c3152a78cd7bd177d2d29c631",
+  "actual_grouped_source_aliases_verified": true,
+  "native_light_layout": [
+    352,
+    296,
+    24,
+    32,
+    5712,
+    1616
+  ],
+  "reference_hashes": {
+    "original_reference_sha256": "75556735671f9493a8202795cd08a35f3aac75a45622d37871947719d1774710",
+    "extended_reference_sha256": "3c8adca0d78f90c5b0f736e8f86f0d99facfa15ec0b7f93df577927768fdcf89",
+    "exceptional_class_service_sha256": "ac3ca0c4e4be72a9f25f7eae4435d0087eecd15115aaa991259eaba0ba6fd569",
+    "frozen_original_reference_sha256": "b3b7ed19e7b31cb302cc857e762b57b31b54050c8fee49e9e65431387c2c5624",
+    "model_register_extension_sha256": "75556735671f9493a8202795cd08a35f3aac75a45622d37871947719d1774710"
+  },
+  "symbol_file_sha256": "298df922be8dbede67dc948fdf215b9a5c7fae462e74fb7b883f1b972c435403",
+  "original_binary_sha256": "e038db9029bc0ea8ffdb8ec8fc2e0690d1c324f5f7179f3dc58f56574b1aeeaf",
+  "numeric_model_DLL_sha256": "2e56428fadb1903c319da319cf6fa3731839eab1b16163e4e820821d6e4c2db2",
+  "comparison_report_sha256": "8caf538b5c3047781fa4cc1d1d82d5ed2c8a9c23f675a41acf808c4eb27acca7",
+  "runtime_result_sha256": "1d8a39f0e457eb5f0715250ac740769d3bb4f3a31327eae630dbd8b37eeff282",
+  "build_verification_sha256": "180b578a70c512ab07d894d4ebe66e7bfe42a0e555324d2b1cc0155c14893231",
+  "frames_DLL_sha256": "6904ac193bc6a5970e7868c1332a30260018f5cd88a2b334df550b810e4c0c22",
+  "build_directory": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7",
+  "next_link_recipe": "camera_lighting_build.command",
+  "previous_objects_unchanged": 251,
+  "other_runtime_DLLs_unchanged": 22,
+  "other_runtime_DLLs_sha256": {
+    "DLL": "4b0ef9b054f70c41d295262b361f302faa8602843c4605dc3d1bfe5754a72353",
+    "GPU_DLL": "6307f2d8c07aecb4694a5460d27b050ae2bdc46a49bc1098adabb9b15e9bd82c",
+    "present_DLL": "acccddd9b82a722f00abf192f6e00f5428a084e4a011884cf81ed14d1d497958",
+    "authored_exit_DLL": "9b32e86cb85426e32f97cc5d6e825f8d54619a942146d12be7198b9e61a1bc4e",
+    "vertex_lifecycle_DLL": "77e7d684f5851d4ec3a85a1edb4d686459e03ff40e5dcfd6ce443acf5f25e1c3",
+    "device_DLL": "035060eeb1ac4d1a16dfc7ce738bb86b2a2926e8dc8cf32382064da0dfb70c75",
+    "SDK_heap_DLL": "b043a0fa03310a3fc1fc346923a73a9e5c68820f5e361375d10e3bce06085744",
+    "fixture_DLL": "15147d6a4998a18890c2426fe6f25a6054eb652e285960ee62326021fab26510",
+    "RTC_DLL": "984c9356af14dc642c6a0dbc417643a744fb6480b6cac70d4c76482f13d2af40",
+    "client_DLL": "d57cd95a0a696e2a7b4501aa2f499fe90c65f64d86188aeddd8b8179de74ae5c",
+    "GDFS_DLL": "9efe6a2c33ecbbdb35be5c899b3e30ffbde2cb6c214666ab8b3ea55c0ac86081",
+    "media_DLL": "4f342de735c6ec4ab7f7eaf470c66f585c6ea13af6571cc82bad415002759e26",
+    "System_DLL": "8bb5a674c7ddec156ec74ce07e8892ab55ce4108eea1255f044df363385f8790",
+    "sound_SDK_DLL": "0705e10a0e468fadb8542f913d2e2b44ea6958e031b85687bb460e9dc8071034",
+    "game_sound_DLL": "0705e10a0e468fadb8542f913d2e2b44ea6958e031b85687bb460e9dc8071034",
+    "main_boot_DLL": "c2bd4a0e3a57847f3e61810f8825933686b9ef9da9898cfe28ee8871d294e120",
+    "flash_DLL": "f59416846a32e210eb293c9acf50726addaddc85e3b279e312756a05feeea919",
+    "history_DLL": "7578a2918f36280a097b3ada006187683439171e00d0d4498139b22cb245cf7e",
+    "read_queue_DLL": "79f75be1c149de09fb57d18c09159de0c6fc1c288706c4059ba6fba69c4ba841",
+    "game_init_DLL": "91517b17c059815545c66b9b6b2b9736ae768031c39e40777475f6778fd669f9",
+    "motion_DLL": "dd8916d0aa246efa0e8ac6a9a0480440fe91abf6182eee351375a509e898a6ab",
+    "movie_DLL": "933c60db3aea201bb809b54364b40add1dd0607501712cfcc2f9f9dcc0b3d97c"
+  },
+  "single_provider_checks": {
+    "light_apply": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7\\camera_lighting.obj",
+        "section": 1,
+        "value": 0
+      }
+    ],
+    "njSetLightIntensity": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7\\njSetLightIntensity.obj",
+        "section": 1,
+        "value": 0
+      }
+    ],
+    "njSetLightColor": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7\\njSetLightColor.obj",
+        "section": 1,
+        "value": 0
+      }
+    ],
+    "njSetLightDirection": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7\\njSetLightDirection.obj",
+        "section": 1,
+        "value": 0
+      }
+    ],
+    "njSetLightAngle": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7\\light_angle.obj",
+        "section": 1,
+        "value": 0
+      }
+    ],
+    "sources_file": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7\\lighting_state.obj",
+        "section": 3,
+        "value": 0
+      }
+    ],
+    "light_ry": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7\\lighting_state.obj",
+        "section": 3,
+        "value": 1440
+      }
+    ],
+    "light_rz": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7\\lighting_state.obj",
+        "section": 3,
+        "value": 1444
+      }
+    ],
+    "jp_camera_apply_view": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7\\camera_lighting.obj",
+        "section": 1,
+        "value": 480
+      }
+    ],
+    "view": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-main-display-reset-v4\\main_display_reset.obj",
+        "section": 3,
+        "value": 8212
+      }
+    ],
+    "camera_work": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-task-presentation-runtime-v6\\game_state.obj",
+        "section": 3,
+        "value": 0
+      }
+    ],
+    "camera_state": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-overrides-v2\\camera_overrides.obj",
+        "section": 5,
+        "value": 0
+      }
+    ],
+    "camera_control_record": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-overrides-v2\\camera_overrides.obj",
+        "section": 3,
+        "value": 104
+      }
+    ],
+    "njCameraAction": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-sdk-camera-motion-v2\\camera_motion.obj",
+        "section": 1,
+        "value": 0
+      }
+    ],
+    "njSetView": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-v1\\set_view.obj",
+        "section": 1,
+        "value": 48
+      }
+    ],
+    "draw_set_light": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-actor-render-v5\\model_guarded.obj",
+        "section": 1,
+        "value": 5280
+      }
+    ],
+    "draw_take_point_lights": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-actor-render-v5\\model_guarded.obj",
+        "section": 1,
+        "value": 5648
+      }
+    ],
+    "njSetEasyLight": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-easy-sdk-v2\\material_sdk_rz.obj",
+        "section": 1,
+        "value": 1024
+      }
+    ],
+    "njUnitVector": [
+      {
+        "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-morph-math-v1\\morph_math_native.obj",
+        "section": 1,
+        "value": 144
+      }
+    ]
+  },
+  "authored_source_sha256": {
+    "outputs/sonic-adventure/jp_port_tools/verify_native_menu_entry.py": "a6e134887565b296697b3eeeab8c7862917e37cf1d892a065cf983340d3ec3b9",
+    "outputs/sonic-adventure/jp_port_tools/verify_native_event_actor.py": "8f7b1f14a08b0f276b8270e5c261c4a8c474560873f90185965d9f9ae02096c8",
+    "outputs/sonic-adventure/jp_port_tools/build_native_camera_lighting.py": "6ec57a1843b7ea0b4a479860e06739b52fb5dc9d7df087a4365323f46fcd1e61",
+    "outputs/sonic-adventure/native/jp_native_light_angle.c": "c63d9796a12695286ba1eaf2d03afff074e92e9464276526794e4e31920f04de",
+    "outputs/sonic-adventure/native/test_native_camera_lighting.h": "80de200dbfd1bb531240fc8e13086447489edc8e32ee62327169ed92a2e89eeb",
+    "outputs/sonic-adventure/jp_port_tools/verify_native_camera_lighting.py": "448bed74f87be0407d5bef853f05c0a73fefd1e629ea955f46e84ba176eea92a"
+  },
+  "preserved_previous_verifiers": {
+    "outputs/sonic-adventure/jp_port_tools/verify_native_event_actor.py": {
+      "path": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-sdk-camera-motion-v2\\proof-source-snapshot\\outputs\\sonic-adventure\\jp_port_tools\\verify_native_event_actor.py",
+      "sha256": "7923330c4c59772a2393219e886c5e7e046f94082f0fa1c4f25e13b6ba087e24"
+    },
+    "outputs/sonic-adventure/jp_port_tools/verify_native_menu_entry.py": {
+      "path": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-sdk-camera-motion-v2\\proof-source-snapshot\\outputs\\sonic-adventure\\jp_port_tools\\verify_native_menu_entry.py",
+      "sha256": "2ff291f9c0b574d796526c9c0e629bea02752a898b7dbc4367d69005c2a2a87e"
+    }
+  },
+  "compile_and_link_diagnostics_bytes": 0,
+  "new_owner_residual_native_FP_operations": 0,
+  "LLVM_sha256": {
+    "camera_lighting.ll": "619a39a02a5b2e35b180f02958dc46b982cd46cc3540e22c7cea1ae95589aeb3",
+    "light_angle.ll": "ae5a5d433d7d447d716978c184d550c1ffd3018eb0fdc98c6abd7f4cb0660258",
+    "njSetLightColor.ll": "4e0e8c25b69ac191697184f50532a1e77ccd905b876f4bcaf54bd1eb68d335d3",
+    "njSetLightDirection.ll": "ee65acb6b429b5c47f0eb1ee79d73602a04868c8ed28ce2191b3ce23b168f5a3",
+    "njSetLightIntensity.ll": "7806e7eb243b3b793dc8c4be0c020b549ec7f1f3ad81ce640db4426ecfd8679b"
+  },
+  "camera_GPU": {
+    "status": 0,
+    "images": [
+      {
+        "motion_frame": 0.0,
+        "sloped_ground": false,
+        "position": [
+          1.0,
+          3.0,
+          2.0
+        ],
+        "angles": [
+          0,
+          0,
+          0
+        ],
+        "next_motion_frame": 0.5,
+        "counts": {
+          "triangles": 1003,
+          "vertices": 1431,
+          "batches": 54
+        },
+        "pixel_sha256": "0d7f1670f95b2e6eb181b36a2e638e4879f5278ae1d5f5fbe8f2a1d746c6f042",
+        "image_sha256": "acf90b9a651207e555c56a4bbb1a203bc074278403e4b8b36e834ec3e8f9e54e",
+        "colors": 584,
+        "foreground": 4766
+      },
+      {
+        "motion_frame": 8.5,
+        "sloped_ground": false,
+        "position": [
+          1.0,
+          3.0,
+          2.0
+        ],
+        "angles": [
+          0,
+          0,
+          0
+        ],
+        "next_motion_frame": 9.0,
+        "counts": {
+          "triangles": 1003,
+          "vertices": 1431,
+          "batches": 54
+        },
+        "pixel_sha256": "bf21e1e66868d8b3559a6ec616273682090dbfd37e940f127bf29f0f8cf1bb32",
+        "image_sha256": "9734c68088d8c3394ae3cef65b792b5947293735935a5faa3ac99e58fd8ffd3d",
+        "colors": 984,
+        "foreground": 4451
+      },
+      {
+        "motion_frame": 16.0,
+        "sloped_ground": true,
+        "position": [
+          1.0,
+          4.0,
+          2.0
+        ],
+        "angles": [
+          -2294,
+          0,
+          4835
+        ],
+        "next_motion_frame": 16.5,
+        "counts": {
+          "triangles": 1003,
+          "vertices": 1431,
+          "batches": 54
+        },
+        "pixel_sha256": "16d95b28b6f9231ca2d97dedc8424357449b20370902f58bb2c73fc76713fe0d",
+        "image_sha256": "89e15ef03e971507f65467ef66eb0bbca0d117c0a89c702b798f862a5153d711",
+        "colors": 1355,
+        "foreground": 6387
+      }
+    ],
+    "pose_sha256": [
+      "e46077349f9c2fe5e85ca44a4040a8729dd00e3b7858733f57934df563091e29",
+      "c5b1a5323c9ea7aab2e6d2f0a8bc8bff6614957f32890a8fae3df30ed2bdef53",
+      "fd05116ee517cd3f66b20a3aadb36b788d4ab23f2b40044575db0cde14622e2d"
+    ],
+    "canonical_model_sha256": "a7185aad5d5eb3d83aaf90cfe0c0f0f07e9e969a2707184b71e2799c0a7bf461",
+    "palette_sha256": "d503d8451b38335dc9391f4e49d0d92dc96ba5a3b366275b05c4b7f939936b89",
+    "camera": [
+      0.3826833963394165,
+      -0.35355332493782043,
+      0.853553295135498,
+      0.0,
+      0.0,
+      -0.9238794445991516,
+      -0.3826834261417389,
+      0.0,
+      0.9238794445991516,
+      0.1464465856552124,
+      -0.3535533547401428,
+      0.0,
+      -1.1920928955078125e-07,
+      3.153529405593872,
+      64.42867279052734,
+      1.0
+    ],
+    "depth_test": "GREATER reciprocal depth against zero clear",
+    "explicit_full_model_reservation": false,
+    "automatic_actor_model_guard": true,
+    "actor_frame_capture_guard": true,
+    "automatic_script_asset_ownership": true,
+    "source_retirements_before_GPU": [
+      {
+        "motion_frame": 0.0,
+        "automatic_sources_retired": true,
+        "inspection_sources_retired": true,
+        "last_character_user_released": true,
+        "source_bank_reloaded": true,
+        "recorded_texture_bytes": 54512
+      },
+      {
+        "motion_frame": 8.5,
+        "automatic_sources_retired": true,
+        "inspection_sources_retired": true,
+        "last_character_user_released": true,
+        "source_bank_reloaded": true,
+        "recorded_texture_bytes": 54512
+      },
+      {
+        "motion_frame": 16.0,
+        "automatic_sources_retired": true,
+        "inspection_sources_retired": true,
+        "last_character_user_released": true,
+        "source_bank_reloaded": true,
+        "recorded_texture_bytes": 54512
+      }
+    ],
+    "capture_rejection_tests": [
+      {
+        "kind": "late invalid model",
+        "queued_bytes": [
+          26208,
+          21312
+        ],
+        "output_preserved": true,
+        "textures_retired": true
+      }
+    ],
+    "guard": {
+      "calls": 1270,
+      "raw_calls": 560,
+      "skipped": 702,
+      "rejected": 8,
+      "catalog_rebuilds": 6,
+      "status": 0,
+      "regions": 2207,
+      "scopes": 0,
+      "reserved": 0
+    },
+    "actual_event_actor_step": true,
+    "original_character_and_motion": true,
+    "world_geometry": "synthetic flat/sloped floor; no stage module",
+    "playable": false,
+    "camera_pipeline": "original_camera_apply_view_and_light_apply",
+    "source_lighting_sha256": "d8cea276965769369b7a86d2970f0b0e26e058ff03e01cc6524368a128fb80e2",
+    "camera_position": [
+      -53.878379821777344,
+      27.56926918029785,
+      22.317155838012695
+    ],
+    "camera_angles": [
+      -4096,
+      -12288,
+      0
+    ],
+    "full_light_initialization_or_point_light_rendering_verified": false,
+    "camera_and_light_state_restored": true
+  },
+  "images": {
+    "sonic-event-actor-0_0.png": {
+      "path": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7\\runtime\\camera-view\\sonic-event-actor-0_0.png",
+      "sha256": "acf90b9a651207e555c56a4bbb1a203bc074278403e4b8b36e834ec3e8f9e54e"
+    },
+    "sonic-event-actor-16_0.png": {
+      "path": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7\\runtime\\camera-view\\sonic-event-actor-16_0.png",
+      "sha256": "89e15ef03e971507f65467ef66eb0bbca0d117c0a89c702b798f862a5153d711"
+    },
+    "sonic-event-actor-8_5.png": {
+      "path": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7\\runtime\\camera-view\\sonic-event-actor-8_5.png",
+      "sha256": "9734c68088d8c3394ae3cef65b792b5947293735935a5faa3ac99e58fd8ffd3d"
+    }
+  },
+  "previous_GPU_images": {
+    "sonic-event-actor-0_0.png": {
+      "path": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7\\runtime\\sonic-event-actor-0_0.png",
+      "sha256": "8d7ada8aab8f758f9070cdc4891bbb459fc59496785bee3c3e5f115237832b18",
+      "matches_previous_native_reference": true
+    },
+    "sonic-event-actor-16_0.png": {
+      "path": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7\\runtime\\sonic-event-actor-16_0.png",
+      "sha256": "47271628f3443a9f7e400c09584bebd9e6840b587338bc91a5e66b6744f5714e",
+      "matches_previous_native_reference": true
+    },
+    "sonic-event-actor-8_5.png": {
+      "path": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-camera-lighting-v7\\runtime\\sonic-event-actor-8_5.png",
+      "sha256": "3906dab87ae621e67c8e44786c8ae73875288fbbaf03b37b2abcaf1af8842f10",
+      "matches_previous_native_reference": true
+    }
+  },
+  "terminal_presenter": {
+    "actual_kmRender_executed": true,
+    "presenter_status": 5,
+    "fatal_code": 65541,
+    "fatal_dispatches": 1,
+    "frame_or_GPU_job_created": false,
+    "submission_count_unchanged": true,
+    "present_count_unchanged": true,
+    "EOV_count_unchanged": true,
+    "diagnostic_fatal_observer": true,
+    "original_fatal_UI_verified": false,
+    "automatic_terminal_recovery_verified": false,
+    "parent_shutdown_requires_successful_outer_result": true,
+    "playable": false,
+    "overall_completion_percent": 10
+  },
+  "parent_shutdown_verified": true,
+  "limitations": [
+    "Both original camera view branches compared with actual full dependencies, with an empty original point-light queue only.",
+    "The existing upstream GCC draw_take_point_lights provider has no point-light queue implementation. General point-light rendering is not qualified here.",
+    "GPU scene uses original local lighting/palette files, real character/motion and camera view/light application, with a fitted pose and synthetic floor. No complete stage/camera task is running.",
+    "Fixture seeding initializes the directional light record and down vector; actual light_load_act, njCreateLight ownership and stage lighting initialization are still open.",
+    "Fixed RZ/DN1 sampled value contracts are not new hardware measurements, all numerical inputs, general aliasing or native FPSCR/trap emulation.",
+    "Dynamic event camera-data lifetimes and real camera mode/collision tables remain incomplete."
+  ],
+  "whole_project_completion_percent": 10,
+  "estimate_basis": "Weighted milestones, not call/assertion/routine/line coverage",
+  "Japanese_source_baselines": "Matching and GCC verified",
+  "native_gameplay": "Incomplete",
+  "English_and_later_platforms": "Incomplete",
+  "goal": "active",
+  "playable": false,
+  "public_combined_game_DLL": false
+}
