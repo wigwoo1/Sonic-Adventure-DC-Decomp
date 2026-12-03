@@ -1,0 +1,127 @@
+Original camera collision volumes and native camera-file areas, 2026-12-03
+
+Status: VERIFIED bounded helper milestone. The full project remains PARTIALLY
+VERIFIED, approximately 10% by weighted milestones, with the goal active.
+Japanese matching/GCC source baselines are preserved. Full native camera startup,
+playable stages, English localization and later platforms remain unfinished.
+
+What changed
+
+The original camera_push_out, sphere_holds, push_out_of_sphere and
+push_out_of_block bodies now link against the existing camera and Ninja SDK
+providers. These volumes are stage camera spheres and rotated blocks; this
+function does not use polygon-world sweeps. It walks collision records backward,
+skips the default record at index zero, filters by the mode's COLI level, ignores
+planes, and counts pushes. Original shape boundaries and tie-breaking remain.
+
+The camera globals still have one owner. All 267 baseline object hashes remain
+unchanged. Three objects are added: original volume code, the relocated original
+stage layout table, and an authored native camera-area owner.
+
+The original table contains 344 stage/act entries, including 109 non-null
+pointers to six fixed Dreamcast camera-file areas. The generated private native
+table preserves every entry and shared-area alias, pointing to six typed 16 KiB
+native buffers. No Dreamcast address is used as a host pointer. Collision records
+remain pointer-free 64-byte records; native mode records are 24 bytes.
+
+The authored area API imports exact file bytes into stable storage, verifies the
+count and signed mode indices before modifying a live area, and zeros unused
+tail storage. It supports overlapping reimports, selects loaded stage/act areas
+through the real relocated table, and clears owned camera bindings on retirement.
+Invalid imports/selections leave an existing live area and binding unchanged.
+An area can hold a count record plus 255 collision records. That is the original
+16 KiB area bound; the editor's larger abstract maximum is not an allocation.
+Loading/selecting/clearing must occur on the game thread between camera steps.
+
+The existing stage resource loader already reads camera files. Its call into
+this new import/select/retirement API is NOT wired yet. The standalone verifier
+reads the three Emerald Coast Sonic files from the supplied track and exercises
+the real native area API. It does not stand in for a completed stage startup.
+
+Numerical behavior and verification
+
+Five original FMAC words are checked against the executable and preserved with
+the existing numerical service. Sphere distance uses rounded dy*dy, then a fused
+dx*dx addition, then a fused dz*dz addition. Each pushed position coordinate also
+retains its fused product/add. Another 23 scalar operations use the existing
+SH-4 value services. An LLVM check finds no residual host floating arithmetic,
+comparison or conversion in these four bodies. This gate alone is not a proof
+for arbitrary numerical inputs.
+
+All 4,410 scoped checks pass, including 914 complete original instruction calls:
+128 sphere membership tests, 128 sphere pushes, 360 rotated-block pushes and
+298 full camera_push_out calls. Both floating banks are exercised, with the
+current XMTRX initialized to identity as in an initialized game. Return values,
+all point bytes, before/after guards, complete read-only collision records and
+original stack/bank preservation are checked. The original current matrix and
+other SDK dependencies execute normally, without game-function hooks.
+
+Fixtures cover translated volumes, zero and positive sphere radii, exact
+boundaries, inside/outside points, block face ties and five X/Y rotation pairs.
+Full-entry cases cover reverse collision order, skipped default records, level
+filtering, ignored planes and a null-layout stage. All 344 table entries match
+the original executable after relocation. The native test's mode levels come
+from the original 72-entry mode table; mode callbacks are not executed here.
+
+The retail file checks use CAM0100S.BIN, CAM0101S.BIN and CAM0102S.BIN, containing
+93, 119 and 1 collision records respectively. Exact imported bytes and hashes
+are checked. Full-entry samples include two general points per act and the
+center plus one offset point for each non-default COLLI volume in these files.
+The files and their contents are not included in public artifacts.
+
+The original sphere-center case normalizes a zero vector and propagates NaNs.
+The historical finite-only FMAC oracle rejected that case. A verifier-local
+extension now classifies NaN operands explicitly, with the established SH-4
+canonical NaN/signaling convention. Its 24 direct checks cover each operand,
+quiet/signaling classes and both floating banks. Finite FMAC still uses the
+historical integer oracle. All earlier reference files remain unchanged.
+The extension and reference hashes are recorded. No new hardware measurement or
+general infinity-only/trapping-FMAC qualification is claimed.
+
+An early rotated-block test used arbitrary bits, including NaNs, as the inactive
+XMTRX bank. The SDK's memory rotation temporarily replaces only two matrix rows;
+the other rows still contribute zero products to FTRV. This fixture described
+an uninitialized current matrix and produced NaNs. The passing test explicitly
+initializes identity in both the current bank and original matrix storage.
+Arbitrary non-finite current matrices are outside this milestone's scope.
+
+Integration and remaining work
+
+The full 96-body camera family still compiles. The ordinary native linker now
+reports seven missing real providers, down from eight: boss_work,
+chaos7_camera_entry, e101_r_camera_step, eggmobile3_camera_step,
+player_turn_to_world, shooting_camera_follow and shooting_camera_swing.
+There are no unresolved-symbol bypasses or production placeholder callbacks.
+Full camera task creation/mode execution remains unlinked and unqualified.
+
+The updated candidate passes all 1,513 path-helper regression checks, 12 real
+triangle/world/camera checks and 5,370 initialized-game checks, including Win32
+presentation. Previously qualified ray/ball objects remain unchanged; their
+entire differential suites were not repeated for this additive component.
+Current diagnostic Sonic captures show retained rendering, not playable stages
+or a new visual camera scene. They remain private alongside retail inputs.
+
+Outstanding work includes connecting stage camera-file load/select/retirement,
+remaining player/boss/shooting dependencies, live task/mode numerical behavior,
+other retail layouts, non-identity current matrices, concurrency/reentrancy and
+broader malformed/non-finite input handling. The original center-NaN behavior
+has been preserved and documented; any gameplay repair requires its own scope.
+
+Current private candidate: jp-native-camera-pushout-v7/build_verification.json.
+CURRENT Frame link recipe: camera_pushout_build.command. Older inherited
+recipes omit this component. Camera compile: jp-native-camera-family-v12;
+actual link audit: jp-native-camera-family-link-audit-v10. Public evidence:
+analysis/jp_native_camera_pushout_verification.json.
+
+Reproduce from the workspace root, using fresh output directories and the
+established local Python numerical-reference dependencies:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_pushout.py --workspace . --baseline work/sonic-adventure/jp-native-camera-paths-v2 --inputs work/sonic-adventure/jp-native-camera-family-inputs-v1 --output work/sonic-adventure/CAMERA_PUSHOUT_BUILD
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_camera_pushout.py --workspace . --build work/sonic-adventure/CAMERA_PUSHOUT_BUILD --track "PATH_TO_JP_TRACK03.BIN" --output work/sonic-adventure/CAMERA_PUSHOUT_BUILD/original-pushout
+The original executable, symbol table, numerical DLL and pinned source hashes
+are checked. Preserve all earlier source/proof files and build checkpoints.
+
+Only authored code/workflows, documentation and evidence are published.
+Upstream bodies, generated layout data, retail inputs/captures and combined
+game DLLs stay private. Eligible support research artifacts are unchanged,
+so the previous incomplete research prerelease is retained. Sol High remains
+suitable for the next stage/player integration; Luna Low suits routine records.
