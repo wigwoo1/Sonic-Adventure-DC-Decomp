@@ -1,0 +1,63 @@
+Camera placement/easing work in progress, 2026-12-03
+
+PARTIALLY VERIFIED. Overall project estimate remains approximately 10%.
+Goal active. Japanese matching and GCC source baselines are preserved.
+Full native gameplay, localization and later platforms remain incomplete.
+
+The current qualified initialized-game baseline is STILL
+work/sonic-adventure/jp-native-camera-support-v1/build_verification.json,
+documented in JP_NATIVE_CAMERA_FAMILY.txt. Its original proofs/builds remain
+unchanged. Do not treat the new placement candidate as a verified replacement.
+
+Candidate work/sonic-adventure/jp-native-camera-placement-v3 compiles and links
+six original helpers: camera_place_at_angles, camera_place_look_at,
+camera_place_from_target, camera_adjust_is_c, camera_set_type and camera_ease.
+It extends the existing original camera owner, keeping one shared set of
+control/state records and private pointers. The original easing counter starts
+at zero and has no production reset in the pinned source. That behavior is
+preserved; the counter seeding accessor is for testing/restoration only.
+
+The first check caught an incorrect test assumption about native control
+record size. An independent ctypes transcription of the pinned C declaration
+and the compiler's sizeof agree on 224 bytes. The test was corrected, preserving
+the earlier failed candidate/source snapshots.
+
+Original look-at self-position behavior then exposed a host-library difference:
+Windows atan2f(0,0) returns zero, whereas the original SDK result leads FTRC to
+an invalid-angle integer value. The candidate now reuses the existing qualified
+jp_pad_atan2 value provider through an authored jp_camera_atan2 wrapper. The
+wrapper preserves original SDK error reporting through the existing single
+jp_sdk_math_errno owner. Other event/module atan2 consumers are unchanged;
+their eventual migration remains separate, unfinished work.
+
+The current comparison run completed 2,336 whole original atan2f value/error
+comparisons across both floating banks. It then failed camera_place_from_target,
+bank 0, deterministic case 10: one bit differs in the resulting position.y.
+This is a failed full placement qualification. The underlying operation/order
+or SDK trigonometry difference is not yet proven. No tolerance was introduced,
+no fake dependency was supplied, and the candidate was not promoted.
+Remaining control/easing trajectories have not yet been reached by this run.
+
+After two focused repairs did not finish qualification, further runtime repair
+attempts stopped under the user's two-attempt rule. A source/hash/failure handoff
+is saved in the candidate's NEXT_CAMERA_HANDOFF.txt. Computer Use confirmed
+this chat's picker changed from GPT-6.1 Sol High to GPT-6.1 Sol Extra High
+(4 of 5, the UI label corresponding to the requested Very High level). This is
+the selection for the next turn, not proof this running turn's model changed.
+The goal is not paused. No Full Access prompt or approval was required.
+
+Next: reproduce the saved case on the selected higher effort, trace the actual
+original instruction sequence and numeric values, then make an evidence-based
+adaptation. Inspect actual fused operations and SDK sin/cos behavior; do not
+assume either is the cause without tracing. On full comparison success, run
+the initialized-game and camera/light regressions, verify shared-owner and
+object preservation, refresh the real full-family linker inventory using the
+new camera_placement_build.command, and publish the qualified update.
+
+To reproduce (new output folder required; own Japanese executable required):
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_camera_placement.py --workspace . --build work/sonic-adventure/jp-native-camera-placement-v3 --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --numeric-dll work/sonic-adventure/build/sh4_vector_numeric.dll --output work/sonic-adventure/CAMERA_PLACEMENT_RECHECK
+
+Authored work-in-progress workflows and diagnostic evidence may be published.
+Upstream bodies, retail inputs, generated data and combined game DLLs remain
+private. Eligible public research artifacts are unchanged and not playable.
+See analysis/jp_native_camera_placement_wip.json for the exact mismatch and hashes.
