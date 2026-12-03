@@ -20,8 +20,10 @@ def main():
     # Match the established runtime load order for circular forwarded exports.
     present=ctypes.CDLL(b['present_DLL'])
     libraries={str(path):ctypes.CDLL(str(path)) for path in paths}
+    imports=prior.get('original_imports',prior.get('undefined_symbols'))
+    assert imports is not None
     providers={}
-    for name in prior['original_imports']:
+    for name in imports:
         owners=[]
         for path,library in libraries.items():
             try:getattr(library,name)
@@ -29,13 +31,13 @@ def main():
             owners.append(path)
         if owners:providers[name]=owners
     result={'baseline_manifest_sha256':sha(manifest),'import_inventory_sha256':sha(a.prior),
-            'original_imports':prior['original_imports'],'providers':providers,
-            'missing':sorted(set(prior['original_imports'])-set(providers)),
+            'original_imports':imports,'providers':providers,
+            'missing':sorted(set(imports)-set(providers)),
             'provider_sha256':{str(path):sha(path) for path in paths},
             'original_dispatcher_linked':False,'runtime_ABI_not_proven_by_export_presence':True,
             'overall_completion_percent':10}
     assert not a.output.exists()
     a.output.write_text(json.dumps(result,indent=2)+'\n')
-    print(json.dumps({'available':len(providers),'total':len(prior['original_imports']),'missing':result['missing']}))
+    print(json.dumps({'available':len(providers),'total':len(imports),'missing':result['missing']}))
 
 if __name__=='__main__':main()

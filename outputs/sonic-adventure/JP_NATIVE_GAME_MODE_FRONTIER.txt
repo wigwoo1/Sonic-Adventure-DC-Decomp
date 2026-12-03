@@ -502,3 +502,60 @@ original task passes. Stream players/task/archive retire and restart succeeds.
 88 checks pass. Evidence: analysis/jp_native_fade_stream_playing_verification.json.
 This proves playback-state teardown, not listening quality or a new loopback
 PCM comparison. Full dispatcher remains pending. Whole-project estimate: 10%.
+
+Original event_flag_check now links against the existing shared event_flags.
+2,048 native queries cover all 512 bytes with zero/nonzero patterns and preserve
+storage. Evidence: analysis/jp_native_event_flag_query_verification.json.
+Original trial_times_clear now links with the previously absent stage array in
+Frames: five 12-byte records. All fields clear while trial_count is preserved;
+repeat calls pass. Future stage/HUD integration must reuse this exported array.
+Private baseline jp-native-trial-times-v1; 109 combined runtime checks pass.
+Evidence: analysis/jp_native_trial_times_verification.json. Overall estimate 10%.
+
+Dispatcher set_character(Sint16) now delegates to the existing checked original
+character switch; errors stop legacy callers with exit 78. Same-character Sonic
+switch, ownership preservation, reload/reset and cold-parent rejection pass.
+Private baseline jp-native-character-dispatch-v1. Evidence:
+analysis/jp_native_character_dispatch_verification.json. Full dispatcher remains
+pending; complete game estimate remains 10%.
+
+Legacy boot_new_game now delegates to complete checked initializer, stopping
+legacy callers with exit 79 on failure. Actual game-owned Sonic, reset play
+clock and valid save records verified before subsequent boot/logo/menu sequence.
+Cold-parent child rejection passes. Private baseline jp-native-boot-dispatch-v1.
+139 checks; analysis/jp_native_boot_dispatch_verification.json. Full dispatcher
+still unintegrated; whole-project estimate remains 10%.
+
+Dispatcher inventory after boot adapter: 34/46 symbols available, 12 absent;
+this is not a gameplay completion measure. Original story.c now compiles to a
+native object with unchanged source. It references 70 real field script tables
+plus last_story. No substitute callbacks or callable SH-4 pointers introduced.
+Private audit jp-native-story-table-audit-v3; public evidence:
+analysis/jp_native_story_table_dependency_inventory.json. Need native field-script
+providers and shared story_table/record ownership before story transitions can
+link and execute. Full story table link/runtime remain unverified. Estimate 10%.
+
+Story helper family now includes original story_set_time/get_time/next_seq and
+story_wait_at. They share existing progress records and the repaired stage/act
+owners. Matching stage returns ready without mutation; mismatch changes only
+wait_at, and later match preserves that stored target as original code does.
+138 checks pass. Test explicitly selects shared story_records while boot's
+player_record is null; full story dispatch remains pending. Private baseline
+jp-native-story-helpers-v2. Evidence: analysis/jp_native_story_wait_verification.json.
+Whole-project estimate remains 10%.
+
+Original Sonic opening script now compiles unchanged to native object. Three
+of its six imports resolve in story-helpers-v2: time, sequence advance, wait-at.
+Missing: story_go_to, story_next_section, story_play_event. Stage-go-to reaches
+stage_end and real clear-event loading, so full integration must preserve that
+branch rather than discard it. Evidence:
+analysis/jp_native_sonic_opening_dependency_inventory.json. Script is not yet
+linked/executed; full story progression remains pending. Overall estimate 10%.
+
+Opening event EV0001 compiles unchanged to a native object with all nine
+required generated includes copied byte-for-byte from the verified WSL GCC
+worktree. SHA256 equality checked for each; retail include bytes remain private.
+Object inventory has 79 external references (including assets and compiler
+support), not 79 necessarily missing functions. Native link/runtime pending.
+Evidence: analysis/jp_native_opening_event_compile_inventory.json.
+Private audit jp-native-opening-event-audit-v3. Overall estimate remains 10%.

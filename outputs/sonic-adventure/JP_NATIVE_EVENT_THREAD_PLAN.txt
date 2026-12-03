@@ -1,0 +1,111 @@
+Native cooperative event threads: integration contract
+
+Status: inspected original source; native implementation and runtime tests pending.
+Whole-project estimate: 10%. Matching source is not a playable native port.
+Pinned upstream: 25a3d3154dbe657325e97dbe8c5291086f6af5c0.
+Sources: src/system/thread.c, src/system/thread.h, src/event/play.c,
+src/stage/stage.c. Preserve originals and private generated inputs.
+
+The stage initializes threads, yields once during a stage step, and destroys
+them during teardown. event_wait draws its thread-local bitmap then yields.
+Replacing this with blocking sleep would prevent game tasks/rendering from
+advancing and would not preserve the event script's local stack variables.
+
+Required scheduling behavior
+- Root is the existing game-thread execution context.
+- Each non-root context has its own resumable native stack and local data.
+- Yield visits first child, otherwise the next sibling, then climbs ancestors
+  when a child ring wraps. Root regains control once per complete traversal.
+- Creation appends to the root ring or selected parent's children. Insert-before
+  preserves the original parent. Null parent means current context.
+- Entry return destroys that context; restarting self never returns to the old
+  call stack. Restarting another context schedules its new entry for its turn.
+- Destruction visits children first and invokes each destructor once, with
+  thread_current temporarily naming the context being destroyed.
+- Destroying the current context or its ancestor must transfer execution without
+  returning into freed stack memory. Reclamation needs a surviving stack.
+- Native destroy-all must save the next live node before freeing; do not port
+  the original read-after-free reliance on Dreamcast heap block contents.
+
+Ownership and platform boundary
+Use one game-thread-owned scheduler, separate from background audio workers.
+Preserve original ring/order/data semantics; isolate platform stack switching
+behind a backend so later Android/3DS ports can implement equivalent behavior.
+Do not copy SH-4 register frames, truncate pointers, OR addresses with P1, or
+reuse a 4 KiB Dreamcast stack as an assumed-safe native stack size.
+Keep game data allocations compatible with existing heap ownership. Reject
+foreign-thread mutation and parent shutdown while live contexts remain.
+Audit every thread_create size at integration: original size covers record,
+data and stack, whereas native stacks need independent reserved storage.
+
+First verification milestone
+Run real resumable native callbacks with stack-local sentinels; verify exact
+root/parent/child/sibling turn traces over repeated yields. Then cover entry
+return, sibling destruction, self-destruction, ancestor destruction, restart,
+destructor order/current identity, allocation failure and complete cleanup.
+Only then connect event_wait and bitmap drawing to the existing game frame loop.
+
+Opening-event dependencies
+The compiled EV0001 object has 79 references. Five are exported by the current
+runtime bundle; 74 are absent from bundle exports, including compiler support
+and private assets as well as event functions. This is not a missing-routine
+count. See analysis/jp_native_opening_event_provider_inventory.json.
+Native module entry/lifetime and ADV00 asset ownership are also required before
+the opening event can run. Do not substitute empty script callbacks.
+
+First Windows backend milestone verified: jp_native_context_win32.c uses native
+fibers with floating-point switching and independently reserved stacks. Its C
+executable test passes 2,000 resumptions, stack-local and floating-point values,
+callback completion to root, ownership guards, cleanup and restart. No game
+scheduler, event_wait or retail event integration yet. Native context handles
+must not be retained after successful destruction. Evidence:
+analysis/jp_native_context_verification.json. Overall estimate remains 10%.
+Platform API reference:
+https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createfiberex
+
+Native backend handoff extension passes: A switches directly to B, B resumes A,
+B completes to root, root reclaims B while A remains suspended, and A resumes
+with its stack intact. Root also destroys a suspended context without running
+its remaining callback. Reproducible build/runtime command now provided by
+jp_port_tools/verify_native_context.py (--workspace, --compiler, --output).
+Evidence: analysis/jp_native_context_handoff_verification.json. Scheduler ring,
+parent/child destruction and event integration remain pending. Estimate: 10%.
+
+Initial native scheduler implemented over the verified context backend. It uses
+caller-supplied allocation/release callbacks for records and data. Native tests
+verify three depth-first passes (12345), child-first destructor order (32415),
+stack-local preservation, callback return cleanup, allocation rejection and
+root-side subtree cancellation. Evidence:
+analysis/jp_native_scheduler_tree_verification.json. Private test scheduler-v1.
+This is NOT yet a drop-in game ABI: restart, insert-before, in-callback explicit
+self/ancestor destruction, game heap binding and event_wait remain pending.
+Explicit destruction during a callback currently rejects rather than pretending
+to support that behavior. Game shutdown/lifetime integration remains required.
+Whole-project estimate remains 10%.
+
+Self/ancestor cancellation implemented after the initial milestone. Running
+callbacks transfer to root before reclamation; root retires descendants first
+then continues with the surviving sibling. Native tests prove the canceled
+callbacks never return, destructor identities/order are correct, no record
+allocations remain, and existing tree scheduling still passes. Non-ancestor
+subtree destruction is supported by implementation but needs focused coverage.
+Evidence: analysis/jp_native_scheduler_cancellation_verification.json.
+Restart, insertion and game ABI/heap integration remain pending. Estimate: 10%.
+
+Restart implemented for suspended and running contexts. Replacement stack is
+allocated before retiring the old one. Self-restart transfers to root, which
+reclaims the old stack and immediately enters the replacement in the same turn.
+Record/data/destructor remain intact; tests prove old callbacks never resume,
+replacement timing, one final destructor and zero outstanding record allocations.
+Evidence: analysis/jp_native_scheduler_restart_verification.json. Private v3.
+Child-subtree restart, failed replacement allocation, insertion and game ABI
+integration remain pending. Whole-project estimate remains 10%.
+
+Insert-before now preserves original ring semantics, including unchanged head
+when insertion precedes the first node. Tests verify traversal through inserted
+node children, insertion allocation failure with unchanged traversal, and both
+self/suspended parent restarts preserving live children. Parent completion then
+runs child destructor before parent exactly once. Native v4 suite passes.
+Evidence: analysis/jp_native_scheduler_insertion_verification.json. Game ABI,
+heap/lifetime integration and replacement allocation failure remain pending.
+Overall estimate remains 10%.

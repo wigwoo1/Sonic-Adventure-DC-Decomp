@@ -1,0 +1,64 @@
+{
+  "status": "original_sonic_opening_script_compiled_not_linked",
+  "original_sha256": "a16f005b1c14f4410df7d1ed7beabf40c3cd3cb90907beed950cab085984d654",
+  "object_sha256": "1663a4415654731348f7fb04f3b36d4507c75aed038db2a7aa160225f52407fe",
+  "compile_command": [
+    "C:\\Program Files (x86)\\Microsoft Visual Studio\\18\\BuildTools\\VC\\Tools\\Llvm\\x64\\bin\\clang.exe",
+    "-IC:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\reshaped-sonic-adventure-review\\modules",
+    "-IC:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\reshaped-sonic-adventure-review\\sdk",
+    "--target=x86_64-pc-windows-msvc",
+    "-std=c17",
+    "-O2",
+    "-ffp-contract=off",
+    "-fno-strict-aliasing",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-Wno-unknown-pragmas",
+    "-Wno-unused-parameter",
+    "-include",
+    "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\outputs\\sonic-adventure\\native\\jp_host_types.h",
+    "-IC:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\outputs\\sonic-adventure\\native",
+    "-IC:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\reshaped-sonic-adventure-review\\sdk\\include",
+    "-IC:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\reshaped-sonic-adventure-review\\sdk",
+    "-IC:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\reshaped-sonic-adventure-review\\src",
+    "-IC:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\outputs\\sonic-adventure\\third_party\\prskit",
+    "-c",
+    "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-sonic-opening-audit-v1\\external_story.c",
+    "-o",
+    "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-sonic-opening-audit-v1\\story.obj",
+    "-Wno-unused-variable"
+  ],
+  "undefined_symbols": [
+    "story_go_to",
+    "story_next_section",
+    "story_next_seq",
+    "story_play_event",
+    "story_set_time",
+    "story_wait_at"
+  ],
+  "script_dependencies": [],
+  "linked": false,
+  "runtime_verified": false,
+  "dummy_callbacks_created": false,
+  "overall_completion_percent": 10,
+  "original_source": "modules/adv00/script_sonic_opening.c",
+  "available": [
+    "story_next_seq",
+    "story_set_time",
+    "story_wait_at"
+  ],
+  "missing": [
+    "story_go_to",
+    "story_next_section",
+    "story_play_event"
+  ],
+  "stage_go_to_dependency_chain": [
+    "story_go_to",
+    "stage_fade_to",
+    "stage_end",
+    "stage_clear_event",
+    "event_load/event_start/clear_event_task"
+  ],
+  "next_required_work": "Integrate genuine event loading and story progression providers with shared stage state; do not replace clear-event handling with a no-op."
+}

@@ -247,6 +247,14 @@ def main():
                 from verify_native_regular_frame_retention import verify_in_game
                 verify_in_game(f,d,check)
         check(bind(system,'jp_system_start_character_textures',I)()==0,'native character textures start')
+        if hasattr(f,'boot_new_game'):
+            C.c_int32.in_dll(f,'play_time').value=12345
+            bind(f,'boot_new_game',None)()
+            check(C.c_int32.in_dll(f,'play_time').value==0 and C.c_uint16.in_dll(f,'character_current').value==0,
+                  'legacy new-game dispatcher resets play time and selects actual Sonic')
+            boot_saves=(C.c_ubyte*3552).in_dll(f,'saves')
+            check(bind(f,'save_check_all',I,P)(C.addressof(boot_saves))==1,
+                  'legacy new-game dispatcher leaves all actual save records valid')
         transition=C.CDLL(str(a.transition.resolve()))
         status=bind(transition,'jp_boot_to_logo',I)()
         check(C.c_int.in_dll(game,'game_mode').value==1,'same shared main mode advances to LOGO')
@@ -313,6 +321,37 @@ def main():
             from verify_native_transition_reset import verify_in_game
             verify_in_game(f,d,check)
         fields={name:C.c_int32.in_dll(f,name) for name in ['demo_playing','demo_event','demo_event_ended','recording_on','recording_kind','story_event_delay']}
+        if hasattr(f,'story_next_seq'):
+            from verify_native_story_helpers import verify_in_game
+            verify_in_game(f,check)
+        if hasattr(f,'trial_times_clear'):
+            times=(C.c_uint32*15).in_dll(f,'trial_times')
+            count=C.c_int32.in_dll(f,'trial_count')
+            saved_times=bytes(times);saved_count=count.value
+            try:
+                for count_value in (0,1,5,-1):
+                    count.value=count_value
+                    for index in range(15):times[index]=0xffffffff-index*1234567
+                    bind(f,'trial_times_clear',None)()
+                    check(bytes(times)==bytes(60),'original trial reset clears all five minute/second/frame records')
+                    check(count.value==count_value,'original trial reset preserves trial_count')
+                    bind(f,'trial_times_clear',None)()
+                    check(bytes(times)==bytes(60) and count.value==count_value,'trial reset is repeatable')
+            finally:
+                C.memmove(C.addressof(times),saved_times,60);count.value=saved_count
+        if hasattr(f,'event_flag_check'):
+            flags=(C.c_uint8*512).in_dll(f,'event_flags')
+            saved_flags=bytes(flags)
+            query=bind(f,'event_flag_check',I,I)
+            try:
+                for offset in (0,1,127,255):
+                    for index in range(512):flags[index]=(index+offset)%256
+                    before_flags=bytes(flags)
+                    check(all(query(index)==int(flags[index]!=0) for index in range(512)),
+                          'original event query reads all 512 shared flags pattern '+str(offset))
+                    check(bytes(flags)==before_flags,'event query preserves shared progress bytes')
+            finally:C.memmove(C.addressof(flags),saved_flags,512)
+            check(bytes(flags)==saved_flags,'event query fixture restores original game progress')
         hidden=C.c_int8.in_dll(f,'hud_hidden')
         drawing=C.c_int32.in_dll(present,'draw_off')
         for item in fields.values():item.value=17

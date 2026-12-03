@@ -33,6 +33,9 @@ def verify_in_game(frames,output,check):
               'legacy adapter retires actual boot-owned Sonic textures')
         switch=bind(frames,'jp_character_switch',integer,integer)
         check(switch(0)==0,'original character switch reacquires game ownership after legacy cleanup')
+        if hasattr(frames,'set_character'):
+            bind(frames,'set_character',None,C.c_int16)(0)
+            check(True,'legacy dispatcher character switch completes through existing checked owner')
         restored=state('legacy_boot_restored')
         check(restored.users[0]==1 and sum(restored.users)==1 and restored.loaded_lists==initial.loaded_lists,
               'legacy cleanup permits genuine game-owned Sonic reload')
