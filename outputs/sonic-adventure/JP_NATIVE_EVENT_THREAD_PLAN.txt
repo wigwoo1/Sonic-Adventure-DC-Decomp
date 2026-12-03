@@ -683,3 +683,27 @@ Registry memory remains a caller lifetime contract, single-threaded. SDK object
 tree, real shadow model/texture owner, actor create/step, textured/translucent
 and multi-mesh runtime cases remain open. Estimate 10%; goal active. Continue
 Sol High for checked object-tree and real shadow integration.
+
+Original Easy object-tree traversal now links behind checked borrowed object
+and model registries. The private original body is unchanged except renaming
+its self-recursive entry. Preflight validates reachable pointers before their
+dereference, cycles, expanded visits (including repeated shared subtrees),
+recursion and available matrix pushes. Hidden/BREAK pointers remain unused.
+Valid DAGs retain repeated-child draw order; sibling transforms stay isolated.
+The scope owns its checked model scope synchronously, preserving first errors.
+Private baseline: work/sonic-adventure/jp-native-easy-object-v2. Next links use
+easy_object_build.command. The full initialized-game regression passes 3605
+checks. Sixteen UNIT/angle-order combinations match SDK transformed model
+packets; shared children, hidden/BREAK pointers, 256 siblings with no extra
+matrix slots, exact nested stack capacity and eleven invalid graph cases pass.
+Initial raw-packet comparison exposed original unwritten untextured UV/spare
+words; the comparison now canonicalizes only those documented unused fields.
+Original and authored object LLVM have zero native FP arithmetic/conversions.
+GPU draws through njEasyDrawObject match 298411 compared pixels with no
+mismatches. Synthetic screenshot stays local at runtime-v4/easy-object-gpu.png.
+Evidence: analysis/jp_native_easy_object_verification.json. Retail shadow model
+and texture registration, textured/translucent/multi-mesh runtime coverage and
+actor create/step remain open. Later model/transport failure may leave earlier
+batches recorded; caller retirement is still required. Registry lifetimes stay
+trusted and single-threaded. Estimate 10%; goal active; continue Sol High for
+the original shadow asset/texture and actor dependency integration.

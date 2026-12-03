@@ -7,7 +7,7 @@ from native_gpu_test_support import Failure
 from native_present_test_support import Info
 from verify_native_gpu import png
 I=C.c_int32;U=C.c_uint32;P=C.c_void_p;S=C.c_size_t;F=C.c_float
-def verify_in_game(b,f,present,window,d,check,use_projection=False,use_model=False,use_sdk=False):
+def verify_in_game(b,f,present,window,d,check,use_projection=False,use_model=False,use_sdk=False,use_object=False):
     gpu=C.CDLL(b['GPU_DLL']);current=P.in_dll(f,'_nj_current_ctx_');saved=current.value
     context=(U*4)();check(bind(f,'jp_queue_get_context',I,U,P)(0,context)==0,'Easy GPU context snapshot')
     observations=[];groups=[];saved_matrix=None;invalid_model_cases=0;sdk_saved=None
@@ -54,7 +54,17 @@ def verify_in_game(b,f,present,window,d,check,use_projection=False,use_model=Fal
                     for label,point_extent,normal_extent,material_extent,budget in [('points',2,3,1,1<<20),('normals',3,2,1,1<<20),('materials',3,3,0,1<<20),('budget',3,3,1,1)]:
                         rc=model_draw(C.byref(model),point_extent,normal_extent,material_extent,C.byref(spans),1,C.byref(work),budget,C.byref(actual))
                         check(rc!=0 and actual.value==-99 and queue_used(0)==before_bytes,'Easy model rejects before packet submission '+label);invalid_model_cases+=1
-                if use_sdk:
+                if use_object:
+                    from verify_native_easy_object import Object,ModelSpan
+                    entry=ModelSpan(C.addressof(model),3,3,1,C.addressof(spans),1)
+                    obj=Object(23,C.addressof(model),(F*3)(),(I*3)(),(F*3)(1,1,1),None,None)
+                    objects=(P*1)(C.addressof(obj))
+                    begin=bind(f,'jp_easy_object_scope_begin',I,P,S,P,S,S,S);end=bind(f,'jp_easy_object_scope_end',I);status=bind(f,'jp_easy_object_scope_status',I)
+                    check(begin(objects,1,C.byref(entry),1,1<<20,1)==0,'Easy GPU object scope opens '+name)
+                    bind(f,'njEasyDrawObject',None,P)(C.byref(obj))
+                    check(status()==0,'original Easy object reaches checked model draw '+name)
+                    check(end()==0,'Easy GPU object scope retires '+name)
+                elif use_sdk:
                     class ModelSpan(C.Structure):_fields_=[('model',P),('points',S),('normals',S),('materials',S),('spans',P),('meshsets',S)]
                     entry=ModelSpan(C.addressof(model),3,3,1,C.addressof(spans),1)
                     begin=bind(f,'jp_easy_model_scope_begin',I,P,S,S);end=bind(f,'jp_easy_model_scope_end',I);status=bind(f,'jp_easy_model_scope_status',I);sdk_draw=bind(f,'njEasyDrawModel',None,P)
@@ -114,8 +124,8 @@ def verify_in_game(b,f,present,window,d,check,use_projection=False,use_model=Fal
                 if edge:continue
                 got=raw[(y*640+x)*4:(y*640+x)*4+3];compared+=1;lit+=any(got)
                 mismatches+=max(abs(a-b) for a,b in zip(got,want))>1
-        png(d/('easy-sdk-model-gpu.png' if use_sdk else 'easy-model-gpu.png' if use_model else 'easy-projected-packet-gpu.png' if use_projection else 'easy-native-packet-gpu.png'),640,480,raw)
-        (d/'easy_emit_gpu.json').write_text(json.dumps(dict(observations=observations,pixels_compared=compared,colored_pixels=lit,mismatched_pixels=mismatches,pixel_sha256=hashlib.sha256(raw).hexdigest(),synthetic_only=True,native_projection_and_lighting=use_projection,full_bounded_model_entry=use_model,original_signature_model_entry=use_sdk,model_invalid_preflight_cases=invalid_model_cases,actor_shadows_verified=False),indent=2)+'\n')
+        png(d/('easy-object-gpu.png' if use_object else 'easy-sdk-model-gpu.png' if use_sdk else 'easy-model-gpu.png' if use_model else 'easy-projected-packet-gpu.png' if use_projection else 'easy-native-packet-gpu.png'),640,480,raw)
+        (d/'easy_emit_gpu.json').write_text(json.dumps(dict(observations=observations,pixels_compared=compared,colored_pixels=lit,mismatched_pixels=mismatches,pixel_sha256=hashlib.sha256(raw).hexdigest(),synthetic_only=True,native_projection_and_lighting=use_projection,full_bounded_model_entry=use_model,original_signature_model_entry=use_sdk,original_object_entry=use_object,model_invalid_preflight_cases=invalid_model_cases,actor_shadows_verified=False),indent=2)+'\n')
         check(compared>290000 and lit>20000 and mismatches==0,'Easy GPU pixels match independent clipped geometry')
         check(bind(present,'kmFlipFrameBuffer',U)()==0,'Easy GPU frame presented');bind(present,'kmResetPointer',None)()
     finally:
