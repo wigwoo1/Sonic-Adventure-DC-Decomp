@@ -1,0 +1,107 @@
+Original camera-family integration and six verified support dependencies
+
+PARTIALLY VERIFIED milestone. Overall project estimate: approximately 10% of
+weighted milestones. The goal remains active. Japanese matching and Dreamcast
+GCC baselines remain verified; full native gameplay, English localization and
+later platforms remain unfinished. No playable game is released here.
+
+Six real dependencies are now linked and behavior-qualified:
+angle_approach, angle_distance, float_approach, matrix_push_unit,
+njDistanceP2P and njDistanceP2L. Their pinned original bodies are adapted
+locally. They use the existing native numerical and shared matrix providers.
+There are no duplicate matrix/global owners or fabricated game dependencies.
+
+Verification passed 18,732 checks and 3,658 complete original SH-4 calls:
+1,620 angle approaches, 270 angle distances, 616 float approaches,
+256 point distances, 768 line distances and 128 matrix pushes. Both floating
+register banks are exercised. Comparisons execute original instructions with
+the established fixed RZ/DN1 software numerical service, without game-function
+hooks. This is instruction-model evidence, not new Dreamcast hardware testing.
+
+Cases include wrapped/half-turn angles, float bit patterns and exceptional
+values, line projections with and without a closest-point output, output
+aliasing the input point, zero-length lines, matrix-stack capacity boundaries,
+complete stack/active-matrix writes and preservation of all borrowed state.
+All 259 existing object files are unchanged; two objects were added (the real
+providers and a test-only bit-preserving adapter). Each new provider has one
+definition. The updated runtime passes all 5,370 initialized-game checks and
+7,171 camera/light comparisons across 768 complete original calls. Six GPU
+captures match the preserved previous baseline byte-for-byte. These captures
+show the existing Sonic actor diagnostic scene, not full stage gameplay.
+
+Full camera-family preparation
+
+The pinned WSL GCC baseline contains the real camera generated-data inputs.
+export_native_camera_inputs.py reproduces 15 includes for modes, mode table,
+advertise, layouts and pathcam using the unchanged upstream generator and the
+supplied Japanese executable. Every reproduced file, including bodies.txt,
+matches the existing generated baseline. Tracked baseline files and the
+original executable are hashed before/after and preserved. These retail-derived
+includes remain private, under work/sonic-adventure.
+
+Four native object files now compile the real mode family, 72-entry mode list,
+27-entry adjust list, advertise layout and pathcam data. The compilation has
+96 function bodies, including one existing header inline. It reuses the
+already qualified camera_step_event provider. This count is a compilation
+inventory, not 96 newly completed or behavior-qualified routines.
+
+The native adaptation selects the three original GCC repair branches after
+SDK/game declarations, preserves the host pointer ABI, and uses binary32 angle
+macro literals. It lowers 1,103 float operators, 76 explicit conversions and
+63 implicit conversions through existing value services. Two degree-macro
+expressions need nested conversions; all nested spans are preserved. LLVM
+checks find no residual native FP arithmetic/comparison/conversion operators.
+Whole-mode behavior and shipped decimal pool values remain to be qualified.
+
+The real native linker, with its error limit disabled and no unresolved-symbol
+bypass or stubs, reports 25 dependencies before the six new providers and 19
+after them. Earlier limited diagnostic reports were truncated. Remaining work:
+boss_work; camera_adjust_is_c; camera_ease; camera_place_at_angles;
+camera_place_from_target; camera_place_look_at; camera_push_out; camera_set_type;
+camera_sweep_hits; chaos7_camera_entry; e101_r_camera_step; eggmobile3_camera_step;
+path_get_distance; path_sample; player_turn_to_world; polygon_cast_ray;
+shooting_camera_follow; shooting_camera_swing; world_sweep_all_hit.
+
+The stage camera-layout data contains fixed Dreamcast memory addresses.
+Its table is reproduced and inventoried but deliberately not compiled as
+usable native pointers. The actual stage-loader buffers and pointer-free
+collision records must be mapped and qualified first. The full mode family,
+production camera task and real stage lifecycle are not linked or verified.
+
+Reproduction from the workspace root (each output folder must be new)
+
+1. python -B outputs/sonic-adventure/jp_port_tools/export_native_camera_inputs.py --workspace . --output work/sonic-adventure/CAMERA_INPUTS
+   Uses WSL sa-dc-source-review, /root/sa-native-integration, without modifying
+   it. Requires the previously established pinned baseline and your own input.
+
+2. python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_support.py --workspace . --baseline work/sonic-adventure/jp-native-act-lighting-v8 --output work/sonic-adventure/CAMERA_SUPPORT
+
+3. python -B outputs/sonic-adventure/jp_port_tools/verify_native_camera_support.py --workspace . --build work/sonic-adventure/CAMERA_SUPPORT --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --numeric-dll work/sonic-adventure/build/sh4_vector_numeric.dll --output work/sonic-adventure/CAMERA_SUPPORT/original-comparison
+
+4. python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_family.py --workspace . --baseline work/sonic-adventure/CAMERA_SUPPORT --inputs work/sonic-adventure/CAMERA_INPUTS --output work/sonic-adventure/CAMERA_FAMILY
+
+5. python -B outputs/sonic-adventure/jp_port_tools/audit_native_camera_link.py --workspace . --family work/sonic-adventure/CAMERA_FAMILY --output work/sonic-adventure/CAMERA_LINK_AUDIT
+   A successful audit reports the expected unresolved real providers; it does
+   not report the full family as linked. No unqualified combined DLL is shipped.
+
+Current private initialized-game baseline:
+work/sonic-adventure/jp-native-camera-support-v1/build_verification.json
+Use camera_support_build.command as the current link recipe. The inherited
+act-lighting recipe predates the six new providers. All prior sources, proof
+files, object files and original hashes remain intact.
+
+Current complete qualification:
+analysis/jp_native_camera_family_verification.json
+The qualifier cross-checks input/build/test hashes, providers, complete before/
+after link inventories, regression results and all six capture hashes.
+
+Public changes contain authored workflows, the test adapter, hashes and
+documentation. Upstream game bodies, original executable/data, generated camera
+includes, combined game DLLs and derived captures remain private. Eligible
+authored research-build artifacts are unchanged; the prior support prerelease
+remains applicable. It is an incomplete research artifact, not a playable port.
+
+Next: extend the original camera owner with its real placement/easing helpers,
+recover collision/path providers and map actual stage-loader camera areas;
+then qualify complete camera modes and task startup. Sol High suits this
+integration. Luna Low is suitable for routine documentation and report checks.
