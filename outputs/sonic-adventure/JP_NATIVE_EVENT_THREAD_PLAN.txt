@@ -300,3 +300,11 @@ run passes 199 checks including stage teardown and parent shutdown. Textured
 output is not a byte-for-byte Dreamcast comparison; event playback and dialogue
 remain unverified. Screenshots and game DLL remain private.
 Evidence: analysis/jp_native_bitmap_draw_runtime_verification.json. Estimate 10%.
+
+Original event_wait now links with GCC skip_wait, event_set_pos, player_get_task
+and original player-history get/set storage in the coherent game bundle. Native
+fiber tests verify waits of 0,1,3 steps and a collapsed 7-step skip (6 owed),
+with exact heap restoration. The initialized-game regression passes 221 checks
+including bitmap pixels, stage stop and shutdown. Active runner movement and
+history side effects remain unqualified; full event playback is not complete.
+Evidence: analysis/jp_native_event_wait_runtime_verification.json. Estimate 10%.
