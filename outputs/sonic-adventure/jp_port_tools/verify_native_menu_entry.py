@@ -45,6 +45,7 @@ def main():
     ap.add_argument('--event-choices',action='store_true')
     ap.add_argument('--choice-parent',action='store_true')
     ap.add_argument('--bitmap-cancel',action='store_true')
+    ap.add_argument('--event-queues',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -417,6 +418,9 @@ def main():
         check(bind(f,'save_check_all',I,P)(C.addressof(saves))==1,'menu save path preserves valid original records')
         bind(f,'menu_begin',None)()
         check(bind(sound,'stage_get_stage_act',C.c_uint16)()==0 and bind(f,'story_is_enabled',I)()==0,'repeated menu entry preserves practice stage and disabled story')
+        if a.event_queues:
+            from verify_native_event_queues import verify_in_game
+            verify_in_game(f,d,check)
         if a.bitmap_cancel:
             from verify_native_bitmap_cancel_runtime import verify_in_game
             verify_in_game(f,d,check)

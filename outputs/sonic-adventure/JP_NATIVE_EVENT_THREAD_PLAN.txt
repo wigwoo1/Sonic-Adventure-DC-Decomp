@@ -394,3 +394,18 @@ Preserve current cancellation baseline and reconcile overlapping globals and
 functions before integrating complete play.c. No placeholder callbacks added.
 Evidence: analysis/jp_native_event_control_dependency_audit.json and
 analysis/jp_native_event_actor_dependency_audit.json. Estimate remains 10%.
+
+Original event allocation and motion/path enqueue integration verified.
+Four unchanged upstream bodies reuse the existing event cleanup owners.
+The initialized-game regression passes 2819 checks, including three queue
+ownership runs with full heap restoration. Tests cover FIFO fields, action
+references, path origins, previous-motion cleanup, repeat clear/free and task
+destruction with populated queues. Motion rendering/path movement and full
+retail cutscenes remain unverified. No playable native game yet.
+Current coherent baseline: work/sonic-adventure/jp-native-event-queues-v1.
+Future links must use event_queues_build.command, retaining cancellation fixes.
+Evidence: analysis/jp_native_event_queues_verification.json. Estimate 10%.
+Next: inspect actor movement/collision/ground and draw dependencies before
+connecting the original event actor loop. Routine evidence review can use
+Luna Low; native actor integration should use GPT-6.1 Sol Medium or higher
+according to observed difficulty. Goal remains active through model changes.
