@@ -1,0 +1,98 @@
+Original polygon/world/camera sweep integration, 2026-12-03
+
+PARTIALLY VERIFIED. Overall project estimate remains approximately10%; goal
+active. Japanese source baselines preserved. Full native gameplay, localization
+and later platforms remain unfinished. This is not a playable stage release.
+
+The original polygon_collect_near, polygon_sweep and static triangle_normal
+family is adapted and linked with the four original world/camera sweep bodies.
+The existing collision_mesh_list, world_objects/count, debug_hidden and Ninja
+matrix owners are reused. One new polygon state owner holds its real nearby
+polygon array/count, contacts and touched-triangle debug data. Unused original
+mesh/polygon pools and editor state are discarded, avoiding a second mesh
+allocation pool. The existing native polygon_find_heights owner is unchanged.
+All263 prior objects remain unchanged; polygon, existing sweep and test-fixture
+objects are added. No empty-world or always-success/no-hit callbacks are used.
+
+The real linked dependency also requires SDK njDrawTriangle3D. Its original
+body is adapted locally using the existing qualified clipping/vertex producers
+and queue context. Native guards bound inputs/reserve the clipped worst-case
+vertex count before starting a draw. Its packet/debug drawing behavior still
+requires separate qualification; the drawing callback has not been disabled.
+Real touch-colour/triangle data comes from the privately regenerated Japanese
+inputs. No original game bodies or generated retail data are published.
+
+Production polygon code has150 scalar operations routed through existing
+numeric services; typed conversions are adapted and LLVM finds no remaining
+host FP arithmetic/comparison/conversion operations. Scoped atan2 uses the
+existing original-value adapter. This does NOT qualify all original fused
+ordering, constants, asinf behavior, geometry branches or exceptional cases.
+
+Runtime evidence
+
+A fresh-process fixture passes12 checks using an actual registered world
+object, task/work record, triangle and collision mesh. It calls the original
+world_collect_all lifecycle before nearby collection, then exercises:
+nearby polygon collection, direct sphere/triangle contact, world ground
+collision, flag skipping, camera sweep, a distant miss, zero-radius rejection
+and matrix-stack balance. Test records are static and remain alive throughout
+the process. The fixture is isolated; it does not claim to restore/reuse the
+whole initialized-game world after the test, and is not a production fallback.
+
+The test initially supplied no owner and omitted world collection; correcting
+those fixture preconditions follows the original world APIs. Matrix balance
+uses the actual initial level after njInitMatrix (one), rather than assuming
+zero. Including the actual stage header also fixed the fixture declaration
+of debug_hidden to its original signed-byte type. Earlier candidates and
+failure records remain preserved privately.
+
+For the planar contact, the original polygon_sweep instructions are executed
+without game-function hooks against the same one-triangle geometry and original
+32-bit layouts. The original and native result both hit and produce contact
+Y word0x3f7fffff (0.9999999403953552), not mathematical1.0. The fixture uses that
+exact original-derived binary32 expectation, not a tolerance. The public
+reference workflow validates the executable hash and native report/build hash.
+This is one contact-result/Y comparison, NOT complete ball-record or general
+collision qualification. It uses the established software RZ/DN1 instruction
+model, not a new hardware measurement.
+
+The new build also passes all5,370 existing initialized-game regression checks.
+The full96-body camera family is recompiled against its actual new link recipe;
+ordinary unlimited linker diagnostics now name11 remaining real providers,
+down from13: boss_work, camera_push_out, chaos7_camera_entry,
+e101_r_camera_step, eggmobile3_camera_step, path_get_distance, path_sample,
+player_turn_to_world, polygon_cast_ray, shooting_camera_follow,
+shooting_camera_swing. Full mode numeric behavior/task startup remain unverified.
+
+Next qualification requirements
+
+Compare complete original contact/ball records across multiple orientations,
+slopes, edges/vertices, two-sided/reversed triangles, moving owners, multiple
+contacts, near-buffer limits and exceptional inputs. Audit actual fused
+instructions and SDK asin semantics. Investigate the original16-contact
+matrix-pop leak and backward-list null-test ordering before general use.
+Separately qualify njDrawTriangle3D packets/clipping/queue exhaustion and actual
+debug GPU output. Recover ray/path/push-out dependencies and map real camera
+stage-loader buffers before claiming production camera or playable stages.
+
+Current development candidate:
+work/sonic-adventure/jp-native-polygon-sweep-v8/build_verification.json
+CURRENT linked recipe: polygon_sweep_build.command. This includes the actual
+new polygon/world objects; inherited SDK/camera recipes omit them.
+Previous broadly regression-qualified source baseline remains preserved at
+jp-native-sdk-inner-product-v3. Candidate scope is the evidence above only.
+Full family compile: jp-native-camera-family-v8; link audit:-link-audit-v6.
+Public evidence: analysis/jp_native_polygon_sweep_verification.json.
+
+Reproduce from workspace root with fresh output directories:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_polygon_sweep.py --workspace . --baseline work/sonic-adventure/jp-native-sdk-inner-product-v3 --inputs work/sonic-adventure/jp-native-polygon-inputs-v1 --sweep work/sonic-adventure/jp-native-world-sweep-v5 --output work/sonic-adventure/POLYGON_SWEEP
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_polygon_sweep.py --workspace . --build work/sonic-adventure/POLYGON_SWEEP --output work/sonic-adventure/POLYGON_SWEEP/triangle-test
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_polygon_floor_original.py --workspace . --build work/sonic-adventure/POLYGON_SWEEP --output work/sonic-adventure/POLYGON_SWEEP/original-floor.json
+The original floor reference additionally needs the supplied Japanese executable
+and established numeric DLL. Full regression needs the supplied track/assets.
+
+Reviewed authored workflows, fixture, documentation and evidence are public.
+Upstream bodies, retail inputs, generated data, combined game DLLs and derived
+captures remain private. Eligible authored research-build artifacts are
+unchanged; the previous incomplete research prerelease remains applicable.
+Sol High suits the next polygon/ray integration and qualification task.

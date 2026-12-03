@@ -14,7 +14,8 @@ def main():
     assert sha(base/'build_verification.json')==proof['baseline_metadata_sha256']
     assert sha(b['frames_DLL'])==proof['baseline_DLL_sha256']
     for p,h in proof['kept_objects_sha256'].items():assert sha(p)==h
-    link=b.get('camera_placement_build',b.get('camera_support_build',b['act_lighting_build']))['command'][:];d.mkdir()
+    recipe=next(b[k] for k in ('polygon_sweep_build','sdk_inner_product_build','camera_placement_build','camera_support_build','act_lighting_build') if k in b)
+    link=recipe['command'][:];d.mkdir()
     for unit in proof['units'].values():
         assert sha(unit['object'])==unit['object_sha256'];link.insert(link.index('-o'),unit['object'])
     link[link.index('-o')+1]=str(d/'jp_native_frames.dll')
