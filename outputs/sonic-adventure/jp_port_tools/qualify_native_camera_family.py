@@ -2,6 +2,7 @@
 import argparse,hashlib,json
 from pathlib import Path
 from build_native_renderer_object_v3 import coff_symbols
+from build_native_texture_runtime import function
 
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
@@ -44,6 +45,9 @@ def main():
     for unit in family['units'].values():
         assert sha(unit['object'])==unit['object_sha256'] and not unit['residual_FP_operators']
         for n,h in unit['source_sha256'].items():assert sha(a.family/n)==h
+    mode_source=(r/'work/sonic-adventure/reshaped-sonic-adventure-review/src/camera/modes.c').read_bytes()
+    assert hashlib.sha256(mode_source).hexdigest()==family['units']['modes']['original_source_sha256']
+    mode_bodies={n:hashlib.sha256(function(mode_source,n)).hexdigest() for n in family['units']['modes']['functions']}
     assert set(old['unresolved'])-set(new['unresolved'])==set(support['functions'])
     assert not set(new['unresolved'])-set(old['unresolved'])
     assert not new['stubs_added'] and not new['force_unresolved_used']
@@ -74,7 +78,8 @@ def main():
         reproduced_includes=data['generated_includes'],reproduced_data_sha256=data['files'],
         tracked_baseline_files_preserved=data['baseline_tracked_files_unchanged'],
         compiled_function_bodies=sum(len(v['functions']) for v in family['units'].values()),
-        compiled_function_count_note='Includes one existing header inline; reuses already qualified camera_step_event.',
+        compiled_function_count_note='96 original modes.c bodies; reuses already qualified camera_step_event.',
+        original_mode_bodies_sha256=mode_bodies,
         arithmetic_operators_lowered=family['units']['modes']['arithmetic_rewrite']['total_operators_rewritten'],
         explicit_conversions=family['units']['modes']['cast_rewrite'],implicit_conversions=family['units']['modes']['implicit_conversions'],
         complete_link_dependencies_before=len(old['unresolved']),complete_link_dependencies_after=len(new['unresolved']),
