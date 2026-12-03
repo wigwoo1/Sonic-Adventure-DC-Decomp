@@ -19,7 +19,7 @@ def main():
     a=ap.parse_args();r,base,d=(getattr(a,n).resolve() for n in ('workspace','baseline','output'))
     assert not d.exists() and d.is_relative_to(r/'work/sonic-adventure')
     b=json.loads((base/'build_verification.json').read_bytes());assert sha(b['frames_DLL'])==b['frames_DLL_sha256']
-    link=b['camera_placement_build']['command'][:];kept={p:sha(p) for p in link if p.endswith('.obj')}
+    link=b.get('sdk_inner_product_build',b['camera_placement_build'])['command'][:];kept={p:sha(p) for p in link if p.endswith('.obj')}
     defined={s['name'] for p in kept for s in coff_symbols(Path(p)) if s['section']>0}
     u=r/'work/sonic-adventure/reshaped-sonic-adventure-review';original={}
     for n in ('src/system/util.c','src/camera/camera.c','src/system/util.h','src/collision/polygon.h','src/collision/world.h','src/collision/collision.h','src/stage/stage.h'):

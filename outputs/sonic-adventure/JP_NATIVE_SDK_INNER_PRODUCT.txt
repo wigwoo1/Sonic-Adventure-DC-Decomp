@@ -1,0 +1,86 @@
+Verified SDK inner product and polygon dependency audit, 2026-12-03
+
+VERIFIED SDK boundary; world/camera collision remains PARTIALLY VERIFIED.
+Overall estimate approximately10%; goal active. Japanese source baselines are
+preserved. Full native gameplay, localization and later platforms unfinished.
+
+njInnerProduct now uses the existing pinned MIT-licensed sh4_fipr value
+implementation with zero fourth vector components, as the original SDK does.
+This implementation is static inline, not a separate exported numerical-state
+owner. The adapter introduces no shared state. Source and notices remain in
+outputs/sonic-adventure/third_party/skmp-sh4-fpu.
+
+The original FIPR FV4,FV0 instruction takes vector b as FVm and vector a as FVn.
+That order matters: an overlapping finite-input case differed by one result
+bit when the adapter reversed them. The original assembly and instruction
+service established the correct register order. The corrected adapter passes
+25,199 checks /6,234 complete original SDK calls, across both floating banks.
+Cases include zeros/subnormals/NaNs/infinities, random input bits, cancellation,
+identical vectors and partly overlapping input vectors. Whole input buffers,
+guards, original stack and inactive floating bank are preserved. Return bits
+are observed through a test-only adapter to avoid host-language NaN conversion.
+
+These tests use the established fixed single RZ/DN1 instruction-model service,
+without original game-function hooks. The native adapter and reference share
+the established vector-value model. This proves the SDK boundary/order against
+that model; it is not a new independent numeric model or hardware measurement.
+LLVM inspection finds no residual host FP arithmetic/conversion/comparison.
+
+All262 previous object files remain unchanged; one authored adapter object is
+added. The updated initialized-game suite passes all5,370 checks. No original
+game/SDK body is compiled into the new adapter; the original SDK source is a
+pinned external reference. The combined Frame DLL still contains other original
+game code and remains private, as do retail inputs/assets.
+
+The world/camera sweep checkpoint is refreshed against the actual new
+sdk_inner_product_build.command. Its complete four-function family still does
+not link: exactly polygon_collect_near and polygon_sweep remain missing for
+this component. No fake callbacks, empty polygon lists or unresolved bypasses
+were supplied. World-sweep behavior, fused ordering and host asinf migration
+remain unqualified. The last full-camera-family inventory remains13; the new
+component audit is not a reduction of that full-family inventory.
+
+Typed polygon dependency audit
+
+The actual touch_triangle/touch_colors initializers are regenerated from the
+supplied Japanese executable using the unchanged upstream generator. They
+match the preserved WSL build/gen bytes; original input/source hashes remain
+unchanged. These small retail-derived includes stay private.
+
+Clang's typed source audit finds the required function closure:
+polygon_collect_near, polygon_sweep and static triangle_normal.
+The13 referenced global names are recorded with types/storage/provider paths
+in analysis/jp_native_polygon_dependency_audit.json. Existing providers include
+collision_mesh_list, debug_hidden, world_count, world_objects and _unit_matrix_.
+Unowned data includes the near-polygon pool/count, contact record and touch
+debug geometry state. Recover those coherently in one real owner; do not
+duplicate the existing collision mesh/world owners or polygon_find_heights.
+
+The audit is the Clang-visible original variant before native/GCC adaptation.
+Warnings are retained in its private diagnostic log; this is not a clean
+compile, link or runtime qualification of the polygon family. The closure must
+still be adapted and its actual mesh traversal, cap/bounds, typed pointers,
+math providers, original numeric order and debug paths verified.
+
+Current private initialized-game baseline:
+work/sonic-adventure/jp-native-sdk-inner-product-v3/build_verification.json
+CURRENT Frame link recipe: sdk_inner_product_build.command.
+Sweep checkpoint: jp-native-world-sweep-v5 (unlinked, two missing providers).
+Polygon input/data checkpoint: jp-native-polygon-inputs-v1.
+Typed closure: jp-native-polygon-dependency-audit-v2.
+
+Reproduce from workspace root, using fresh output directories:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_sdk_inner_product.py --workspace . --baseline work/sonic-adventure/jp-native-camera-placement-v4 --output work/sonic-adventure/INNER_PRODUCT
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_sdk_inner_product.py --workspace . --build work/sonic-adventure/INNER_PRODUCT --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --numeric-dll work/sonic-adventure/build/sh4_vector_numeric.dll --output work/sonic-adventure/INNER_PRODUCT/original-comparison
+python -B outputs/sonic-adventure/jp_port_tools/export_native_polygon_inputs.py --workspace . --output work/sonic-adventure/POLYGON_INPUTS
+python -B outputs/sonic-adventure/jp_port_tools/audit_native_polygon_dependencies.py --workspace . --baseline work/sonic-adventure/INNER_PRODUCT --inputs work/sonic-adventure/POLYGON_INPUTS --output work/sonic-adventure/POLYGON_AUDIT
+
+The initial assumption of an exported sh4_fipr provider was corrected after
+inspection showed it is static inline. The SDK function's export is supplied
+at link time to preserve the SDK header declaration. Failed candidates and
+the finite operand-order mismatch remain preserved privately.
+
+Reviewed authored tools, source, documentation and diagnostic hashes are
+published. Upstream bodies, generated data, combined game DLLs and retail
+assets stay private. Eligible support research-build artifacts are unchanged.
+Sol High suits the next polygon integration; Luna Low suits routine docs.
