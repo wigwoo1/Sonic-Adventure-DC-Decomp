@@ -1,0 +1,75 @@
+Original world/camera sphere-sweep integration, 2026-12-03
+
+PARTIALLY VERIFIED. Overall project estimate remains approximately 10%.
+Goal active; Japanese source baselines preserved. Full native gameplay,
+localization and later platforms remain unfinished.
+
+The real world-sweep family now compiles to a private Windows x64 object:
+world_sweep_ball, world_sweep_all_hit, world_sweep_ball_hit and camera_sweep_hits.
+The complete original world_sweep_ball body is included; this is not a shim
+that pretends collisions succeed or fail. Existing world_objects, world_count
+and world_gravity providers are reused, without allocating another world owner.
+Sources and relevant headers are checked against the pinned Japanese revision.
+
+The adaptation chooses the upstream GCC repair for an owner's unset turn when
+that owner has no force record. It uses the established native pointer ABI,
+binary32 angle constant, exact scalar services and typed integer conversions.
+All four functions compile with empty diagnostics. LLVM inspection finds no
+remaining native FP arithmetic/comparison/conversion operations. This gate is
+not proof of original instruction ordering, literal values or collision results.
+
+A real ordinary native link, with diagnostics unlimited and no stubs or
+unresolved-symbol bypass, names exactly three missing downstream providers:
+  njInnerProduct
+  polygon_collect_near
+  polygon_sweep
+The candidate DLL does not link. Runtime collision/whole-original comparison
+tests have NOT run. The candidate is not promoted to the verified runtime.
+The previous camera-placement baseline, all its DLL/object hashes and earlier
+proofs are unchanged. Its verified full-camera link frontier remains 13; this
+new component audit does not replace or reduce that full-family inventory.
+
+Next dependency evidence
+
+The original SDK njInnerProduct uses FIPR on two four-component vectors whose
+fourth components are zero. A scalar three-term dot product is not a substitute.
+The existing authored renderer already uses the pinned sh4_fipr service, so
+recover the SDK boundary using that established value implementation and test
+whole original calls before adding a new approximation or duplicate owner.
+
+polygon_collect_near rebuilds near-polygons and each collision mesh's near
+list. It traverses real world objects and collision_mesh_list, using mesh span,
+polygon reach/radius and the original NEAR_POLYGONS cap. Those lists and their
+native pointer lifetimes must be owned coherently with polygon_sweep. Do not
+replace the traversal with a synthetic empty list just to link the world code.
+polygon_sweep has a substantial original body and its geometry helpers; recover
+the full required dependency family. Existing polygon_find_heights is already
+provided by the native mesh-height component, so audit that owner before
+compiling a second complete polygon translation unit.
+
+Original numeric qualification remains pending, including actual fused
+operations, SDK inner product, asinf behavior and literal words. The repaired
+GCC unset-turn behavior must be distinguished from the retail uninitialized
+case in instruction comparisons. Complete camera push-out also still needs
+real stage-camera areas; fixed Dreamcast addresses are not valid native data.
+
+Current private checkpoint:
+work/sonic-adventure/jp-native-world-sweep-v4/verification.json
+Public evidence: analysis/jp_native_world_sweep_verification.json
+Current qualified runtime remains jp-native-camera-placement-v4. Its current
+link recipe is camera_placement_build.command. The sweep checkpoint records
+an intentionally unsuccessful candidate link and does not redefine that recipe.
+
+Reproduce from the workspace root with a fresh output directory:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_world_sweep.py --workspace . --baseline work/sonic-adventure/jp-native-camera-placement-v4 --output work/sonic-adventure/WORLD_SWEEP
+
+The first header attempt lacked stage.h's world_gravity declaration; a wrong
+collision-header addition did not resolve it. Adding the actual declaring
+stage header resolved compilation. Earlier attempts are preserved privately.
+There is no unresolved compiler/debugging failure or need for escalation now.
+
+Publish authored workflow, documentation and diagnostic hashes only. Original
+game bodies, combined game objects/DLLs and retail assets remain private.
+Eligible public research-build artifacts are unchanged and remain incomplete.
+Sol High is appropriate for the next geometry/SDK integration task. Luna Low
+is appropriate for routine documentation or receipt checks.
