@@ -1,0 +1,101 @@
+Script asset failures and native frame capture (2026-12-03)
+
+Status: VERIFIED for this integration milestone. Whole project approximately
+10% of weighted milestones; goal active. Japanese matching/GCC baselines
+remain verified. Playable native gameplay, English integration, enhancements,
+VMU features and later platforms remain incomplete. No playable PC EXE.
+
+The actual native frame-capture entry now refuses recordings affected by
+script asset failures or uncollected ownership orphans. This replaces the
+earlier actor-only capture boundary while preserving its actor checks and
+rejection counter. The existing single queue and frame owners remain in use.
+The public authored queue source/package itself is unchanged.
+
+Error clearing alone cannot validate a partially recorded scene. The guard
+compares the event owner's monotonic failure count with a checkpoint taken
+after a full successful queue reset/init or queue shutdown. This also catches
+a failure whose visible error was cleared before the first capture attempt.
+Once an event capture is rejected, a latch keeps that recording invalid until
+full retirement. Aborting a single active batch, collecting an orphan or
+clearing producer/frame errors cannot silently validate the earlier geometry.
+A failed full reset does not advance the checkpoint.
+
+The reset hook is compiled into the same existing queue translation unit.
+It first runs the original frame-record discard, then updates the checkpoint.
+It does not introduce another queue, cursor, texture store or frame allocator.
+Successful capture still uses the previously qualified underlying capture
+implementation. Failure preserves the caller's output ID, the recording and
+earlier complete frame snapshots. Captured snapshots remain readable and can
+be released normally, including while a later recording has a sticky error.
+
+Qualification
+The initialized-game suite passed 4,076 runtime checks. The prior ownership
+fixtures also passed their 141 nested native assertions. Counts overlap and
+are not decompiled routine counts or measured whole-game coverage.
+
+Three genuine Sonic actor recordings exercise eight rejected capture attempts:
+1. A late invalid script source, followed by explicit error clearing, an open
+   real queue batch, a rejected full reset and a batch-only abort. The earlier
+   partial recording remains invalid throughout.
+2. A real texture-provider error during task destruction leaves a retained
+   orphan. A successful recording reset and error clearing do not bypass the
+   orphan. Provider recovery and collection do not bypass the rejection latch;
+   a further full recording retirement is required.
+3. A script failure is cleared before capture is first attempted. The failure
+   checkpoint still rejects it.
+
+Each case starts after 47,520 committed bytes of genuine character/shadow
+geometry. A previously captured complete Sonic frame is retained alongside
+the newer recording. Its list bytes/hash and live ownership remain intact
+through rejection, reset, recovery and eventual explicit release. Output ID
+sentinels are unchanged on rejection. Texture/frame pins retire correctly.
+After recovery, original actor redraws produce three actual GPU captures
+identical to the earlier native reference images, byte-for-byte. These remain
+isolated animation/renderer tests over synthetic ground, not a loaded stage,
+full original cutscene, or proof of Dreamcast pixel equivalence.
+
+The actual kmRender path was also executed after a script asset failure.
+It reported the native frame error, created no captured frame or GPU job,
+and changed neither submission, presentation nor EOV callback counts. A
+diagnostic fatal observer received native code 0x10005 exactly once. Repeated
+render/poll calls retained the terminal error without duplicate notification.
+The complete initialized parent then shut down successfully. This verifies
+the native presentation boundary and cleanup, not the original game's fatal
+UI or an automatic resume from a terminal presenter error.
+
+Three compile commands and the Frame link completed without diagnostics.
+All prior input objects retain their hashes. Only the earlier capture helper
+and the queue adapter are replaced; a private fault-injection fixture is added.
+Twenty-two other runtime DLLs are unchanged. COFF checks confirm one provider
+for each critical capture/discard/reset/queue and original shared owner symbol.
+The new guard emits no floating-point arithmetic/conversion operations.
+
+Private qualified build: work/sonic-adventure/jp-native-event-capture-v4
+Its runtime directory contains the complete result, event_capture_guard.json,
+event_capture_present_terminal.json and the three Sonic actor PNG captures.
+Earlier public verifier sources are preserved under proof-source-snapshot at
+their historical hashes. Original upstream source, prior builds/proofs and
+retail inputs have not been overwritten.
+See analysis/jp_native_event_capture_verification.json for source/binary/proof
+hashes, case results, prior-frame fingerprints and provider checks.
+
+Reproduction (PowerShell, workspace root; prior private baseline required):
+python -B outputs/sonic-adventure/jp_port_tools/build_native_event_capture.py --workspace . --baseline work/sonic-adventure/jp-native-event-assets-v12 --output work/sonic-adventure/jp-native-event-capture-NEW
+
+Run verify_native_menu_entry.py against the new build with the existing local
+JP track/assets/transition paths and the prior full regression flags. Add
+--event-assets --event-actor --event-actor-gpu --actor-auto-render
+--actor-capture-guard --event-capture-guard --event-present-error.
+The last flag deliberately leaves the presenter terminal at the end, observes
+the diagnostic fatal notification, and verifies normal parent cleanup. It is
+a failure test, not a gameplay setting. Use fresh output directories.
+
+Next work: remaining original actor/path/camera script dependencies and their
+source lifetimes, then complete scripted scenes and the original stage/game
+loop. Production error display/resume policy remains part of that integration.
+Sol High suits native integration; Luna Low suits routine documentation. No
+model escalation or goal pause was needed for this verified milestone.
+
+Public updates contain authored source/tools/docs/evidence. Retail inputs,
+generated external game bodies, combined game/data DLLs and derived images
+remain private. Public support archives are incomplete research artifacts.

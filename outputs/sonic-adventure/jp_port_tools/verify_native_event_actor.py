@@ -17,7 +17,7 @@ def verify_in_game(f,d,check):
         check(heap()==before,'Original actor destruction restores full heap and largest block '+str(repeat))
     (d/'event_actor.json').write_text(json.dumps({'status':0,'checks_per_probe':counts,'heap_baseline':before,'genuine_character_draw':False},indent=2)+'\n')
 
-def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=False,capture_guard=False,script_assets=False):
+def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=False,capture_guard=False,script_assets=False,event_capture=False):
     from verify_native_motion_store import View,Info as MotionInfo
     from verify_native_motion_data import Entry
     from verify_native_easy_object import Object
@@ -160,7 +160,7 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
             check(scope_end()==0,'Unfinished capture test retires actor scope');reset();bind(f,'jp_frames_clear_error',None)()
             check(bind(f,'jp_actor_capture_rejections',Q)()==before+1,'Native frame capture observed the active actor scope')
         shadow_model=Model.in_dll(f,'shadow_model');shadow_bound=1+4*shadow_model.meshes[0].count
-        for frame,sloped in samples:
+        for sample_index,(frame,sloped) in enumerate(samples):
             reset()
             incoming_context=(U*4)();check(bind(f,'jp_queue_get_context',I,U,P)(0,incoming_context)==0,'Actor saves caller frame-start context')
             if automatic:
@@ -198,6 +198,13 @@ def verify_scene(b,f,present,window,d,track,check,trace_path=None,automatic=Fals
                 check(heap()==before_heap,'Actor failed-recording recovery preserves complete task heap');capture_rejections.append({'kind':'late invalid model','queued_bytes':queued_before,'output_preserved':True,'textures_retired':True})
             check(heap()==before_heap,'Actor GPU recording survives destruction with full heap restored')
             check(bind(f,'jp_queue_status',I)()==0 and bind(f,'jp_render_state_check_guards',I)()==0,'Actor real body and shadow preserve queue/scratch guards')
+            if event_capture:
+                from verify_native_event_capture import verify_recording
+                def redraw():
+                    check(bind(f,'jp_queue_set_context',I,U,P)(0,incoming_context)==0 and bind(f,'jp_queue_select_context',I,U)(0)==0,'Event recovery restores complete frame-start context')
+                    setmatrix(None,camera);code=scene(action_view.data,listing,frame,sloped,C.byref(observation))
+                    check(code==0 and observation.checks==(10 if script_assets else 8) and heap()==before_heap,'Original actor redraw after event recording retirement result '+str(code))
+                verify_recording(f,d,check,sample_index,action_view.data,listing,redraw)
             if script_assets:
                 from verify_native_event_assets import Info as AssetInfo
                 from verify_native_character_textures import Info as CharacterInfo

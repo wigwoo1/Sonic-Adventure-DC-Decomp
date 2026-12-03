@@ -65,6 +65,8 @@ def main():
     ap.add_argument('--actor-auto-render',action='store_true')
     ap.add_argument('--actor-capture-guard',action='store_true')
     ap.add_argument('--event-assets',action='store_true')
+    ap.add_argument('--event-capture-guard',action='store_true')
+    ap.add_argument('--event-present-error',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -522,7 +524,7 @@ def main():
             verify_shadow(b,f,present,window,d,r,check)
         if a.event_actor_gpu:
             from verify_native_event_actor import verify_scene as verify_actor_scene
-            verify_actor_scene(b,f,present,window,d,a.track,check,a.native_trace,automatic=a.actor_auto_render,capture_guard=a.actor_capture_guard,script_assets=a.event_assets)
+            verify_actor_scene(b,f,present,window,d,a.track,check,a.native_trace,automatic=a.actor_auto_render,capture_guard=a.actor_capture_guard,script_assets=a.event_assets,event_capture=a.event_capture_guard)
         if a.bitmap_cancel:
             from verify_native_bitmap_cancel_runtime import verify_in_game
             verify_in_game(f,d,check)
@@ -554,6 +556,10 @@ def main():
             from verify_native_stage_stop_runtime import verify_in_game
             verify_in_game(f,d,check)
         wait_logo();wait_logo()
+        terminal_callback=None
+        if a.event_present_error:
+            from verify_native_event_capture import verify_terminal
+            terminal_callback=verify_terminal(f,present,d,check)
         check(bind(gpu,'jp_window_pump',I,P)(window)!=0,'actual game presentation remains live after menu task and heap reset')
         loaded={}
         module_path=bind(C.WinDLL('kernel32'), 'GetModuleFileNameW',U,P,C.c_wchar_p,U)
