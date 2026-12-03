@@ -49,6 +49,7 @@ def main():
     ap.add_argument('--mesh-heights',action='store_true')
     ap.add_argument('--ground-world',action='store_true')
     ap.add_argument('--event-paths',action='store_true')
+    ap.add_argument('--event-mouth',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -450,6 +451,20 @@ def main():
                 check(code==0,'original event path movement fixture '+str(i)+' result '+str(code))
                 check(count()==13,'original event path fixture completes all cases '+str(i))
                 check(path_heap()==before,'original event path completion and destruction restore heap '+str(i))
+        if a.event_mouth:
+            probe=bind(f,'jp_test_event_mouth',I)
+            count=bind(f,'jp_test_event_mouth_checks',I)
+            stats=bind(f,'jp_heap_statistics',None,P,P)
+            def mouth_heap():
+                total=I();largest=I();stats(C.byref(total),C.byref(largest))
+                return total.value,largest.value
+            before=mouth_heap();counts=[]
+            for i in range(3):
+                code=probe();counts.append(count())
+                check(code==0,'original actor mouth timing fixture '+str(i)+' result '+str(code))
+                check(counts[-1]>=520,'original actor mouth decoding and timed keys complete '+str(i))
+                check(mouth_heap()==before,'original actor mouth task destruction restores heap '+str(i))
+            (d/'event_mouth.json').write_text(json.dumps(dict(checks_per_probe=counts,heap_baseline=before,random_fallback_verified=False,visual_lip_rendering_verified=False),indent=2)+'\n')
         if a.bitmap_cancel:
             from verify_native_bitmap_cancel_runtime import verify_in_game
             verify_in_game(f,d,check)
