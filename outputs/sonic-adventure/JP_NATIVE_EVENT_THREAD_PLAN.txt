@@ -348,3 +348,11 @@ frames normally and two waits while skipping. Repeated close is safe and heap
 and surfaces return to baseline. Combined runtime: 1596 checks. Choices, timed
 messages and full retail cutscene playback remain pending.
 Evidence: analysis/jp_native_event_dialogue_runtime_verification.json. Estimate 10%.
+
+Original event_message_wait now uses the existing shared play_time_get owner.
+Native thread fixtures request 5/30/40 steps and return after 20/30/40,
+respecting mandatory opening fade and subtracting elapsed fade time. Actual
+play_time_count advances once per rendered fixture step; heap/surfaces and
+clock globals restore afterward. Combined runtime: 2087 checks. This does not
+qualify full dispatcher timing or variable-FPS gameplay.
+Evidence: analysis/jp_native_event_timed_runtime_verification.json. Estimate 10%.
