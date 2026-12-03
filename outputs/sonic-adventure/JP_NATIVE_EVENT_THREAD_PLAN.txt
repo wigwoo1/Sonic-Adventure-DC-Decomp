@@ -229,3 +229,51 @@ parent shutdown then pass. No retail assets or private game DLLs published.
 Evidence: analysis/jp_native_thread_active_game_verification.json supersedes
 prior failure reports as current status; historical attempts remain unchanged.
 Actual stage-loop integration/event playback remains pending. Estimate: 10%.
+
+Original stage_stop body now compiles unchanged in a private object. Its five
+imports are sound_end_act, sound_kill_all, thread_destroy_all,
+task_destroy_levels_0_to_6 and particle_free_all. Current coherent game bundle
+exports the two sound providers; native thread cleanup exists separately.
+Remaining teardown integration needs the original task cleanup (preserving
+level 7) and particle pool ownership/reset/free chain. Export presence is not
+runtime proof. No cleanup stubs introduced, and stage_stop is not yet executed.
+Evidence: analysis/jp_native_stage_stop_dependency_verification.json. Estimate 10%.
+
+Complete original particle.c compiles unchanged for native audit. A full-module
+link attempt against stage-task-cleanup-v1 resolves all but timer_mark,
+timer_lap and debug_page. debug_page already belongs to game_sound; avoid a
+second owner. Existing build_native_emerald_stage_timer.py provides a timer
+adaptation to inspect and reuse. Particle runtime is not yet linked or tested.
+Evidence: analysis/jp_native_particle_link_frontier.json. Estimate: 10%.
+
+Original particle lifecycle now executes in particle-runtime-v3. Tests exhaust
+an eight-particle borrowed buffer, verify exact native record addresses and
+initial depth, zeroed pool work, pause/resume, release/reuse, repeated free-all
+and complete original heap restoration. A fresh pool can reuse full capacity
+after cleanup. This qualifies allocation/cleanup only; particle_run, rendering
+and full stage_stop remain unverified.
+Evidence: analysis/jp_native_particle_lifecycle_verification.json. Estimate 10%.
+
+Original particle_run now passes a non-drawing substep test using the native
+Timer 1 provider. Particle callbacks continue while the pool is paused and
+while it is dead but nonempty, as upstream specifies. Killing a particle stops
+callbacks; one pass returns the particle, and the following pass frees the
+empty dead pool. Heap totals recover and full buffer capacity can be reused.
+Frame/debug state is restored; rendering remains outside this qualification.
+Evidence: analysis/jp_native_particle_update_verification.json. Estimate: 10%.
+
+Stage-stop-v1 links the unchanged original stage_stop body with the complete
+particle module and authored native thread runtime in the coherent frame DLL.
+All five teardown dependencies resolve, with existing sound/debug ownership.
+Task cleanup and particle lifecycle/update regressions pass on this bundle.
+Original stage_stop itself still requires an initialized-game execution test;
+link success does not qualify complete teardown or event playback.
+Evidence: analysis/jp_native_stage_stop_link_verification.json. Estimate 10%.
+
+Original stage_stop executes successfully in initialized native game with fixture
+tasks at levels 0,6,7, an unstarted thread/destructor and particle pool/data.
+It destroys thread and levels 0/6, preserves 7, frees pool allocations, and is
+repeatable. Reclaiming the persistent fixture and shutting the scheduler restores
+exact heap totals. Presentation and parent shutdown then pass. This is fixture
+integration, not a fully loaded stage or active sound-voice teardown test.
+Evidence: analysis/jp_native_stage_stop_runtime_verification.json. Estimate 10%.
