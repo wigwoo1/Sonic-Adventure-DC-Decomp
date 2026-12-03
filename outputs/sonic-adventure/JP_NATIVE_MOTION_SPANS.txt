@@ -1,0 +1,70 @@
+Native pointer-based motion and model leases (2026-12-03)
+
+Status: VERIFIED for this dependency; the complete PC port remains unfinished.
+Whole-project estimate: approximately 10% of weighted milestones, not measured
+routine coverage. Japanese matching/GCC source baselines remain verified.
+Native gameplay, English integration, enhancements and later platforms remain
+incomplete. The goal stays active.
+
+Original event scripts pass action, model and motion pointers directly. The
+native owner previously acquired leases only by symbol name. A new checked
+jp_motions_acquire_span(address, bytes, kind, out) now finds the containing
+registered data record and uses the EXISTING name-based lease machinery.
+It adds no second registry, default snapshot, lifetime or token table.
+
+The span must contain complete native elements and begin on an element
+boundary. The requested registry kind must match exactly. A successful view
+describes the whole containing record. Unknown, wrong-kind, misaligned and
+cross-record spans are rejected without reading the submitted address.
+Null/empty/wrapping spans and invalid output destinations are rejected.
+Known spans in inactive banks cannot be acquired. Failures preserve the
+caller's output. A lease prevents the existing bank reload/shutdown paths
+from invalidating the source until its token is released.
+
+97,310 checks passed against all 11,650 actual compiled source records across
+eight banks in the current actor-capture baseline. These are data records,
+NOT decompiled routines or independent game scenarios. Coverage includes each
+whole record, its last aligned element, wrong kinds, crossing and partial
+spans, mixed named/pointer leases, full capacity, foreign threads, stale
+tokens, restart generations and a genuine Windows PAGE_NOACCESS address.
+Complete source-record bytes agree before testing and after both shutdowns.
+
+The native compile and link completed with no diagnostics. All eleven input
+objects retain their original hashes; only the existing motion owner object
+was replaced in the new DLL. Twenty-two other runtime DLLs are byte-identical.
+The initialized-game regression suite passed all 3,936 checks. All three
+native Sonic actor PNG captures match the prior qualified captures exactly.
+They show an isolated action/renderer test, not playable stage gameplay.
+
+Automatic event-queue retention is NOT implemented by this dependency. The
+current actor GPU test still retains its action/model/texture references
+explicitly. The next integration must retain the actual object and motion
+data behind queued actions, including previous actions used by blending,
+and retain their character texture lists until original queue cleanup or
+actual task destruction. task_kill only schedules destruction; releasing
+assets at that call would be premature. Script-local action descriptors
+are copied by value; their underlying pointers need the long-lived leases.
+Stage, dynamically generated and unregistered regions require additional
+owners. This API does not validate nested pointers or make arbitrary records
+safe to dereference. Fixed lease capacity remains enforced.
+
+Reproduction (PowerShell, from the workspace root):
+python -B outputs/sonic-adventure/jp_port_tools/build_native_motion_span.py --workspace . --baseline work/sonic-adventure/jp-native-actor-capture-v1 --output work/sonic-adventure/jp-native-motion-span-NEW
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_motion_span.py --workspace . --build work/sonic-adventure/jp-native-motion-span-NEW --output work/sonic-adventure/jp-native-motion-span-NEW/span-proof
+
+Use a new output directory; historical build/proof files are preserved.
+The current qualified private build is work/sonic-adventure/jp-native-motion-span-v1.
+Its runtime directory contains the initialized-game report and three actual
+Sonic actor captures. The previous motion-store header is preserved under
+proof-source-snapshot with its historical SHA-256. Other original owners,
+retail inputs, prior objects, reports and builds were not rewritten.
+
+See analysis/jp_native_motion_span_verification.json for source/binary/proof
+hashes, per-bank record counts, preserved inputs and capture comparisons.
+Combined original game/data DLLs and retail-derived images stay private.
+Public updates contain authored source, reproducible tooling and evidence;
+the public research release is not a playable port.
+
+Recommended next model: Sol High for original event-queue ownership and native
+integration. Luna Low is suitable for routine documentation. This dependency
+passed without a debugging escalation; no goal pause or model change is needed.
