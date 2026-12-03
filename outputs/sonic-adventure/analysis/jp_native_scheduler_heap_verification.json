@@ -1,0 +1,46 @@
+{
+  "status": "native_scheduler_original_heap_verified",
+  "runtime": {
+    "exhaustion_thread_count": 140,
+    "status": "verified"
+  },
+  "build_exit": 0,
+  "runtime_exit": 0,
+  "compile_command": [
+    "C:\\Program Files (x86)\\Microsoft Visual Studio\\18\\BuildTools\\VC\\Tools\\Llvm\\x64\\bin\\clang.exe",
+    "--target=x86_64-pc-windows-msvc",
+    "-std=c17",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-shared",
+    "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\outputs\\sonic-adventure\\native\\jp_native_context_win32.c",
+    "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\outputs\\sonic-adventure\\native\\jp_native_scheduler.c",
+    "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\outputs\\sonic-adventure\\native\\test_native_scheduler_heap.c",
+    "-o",
+    "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-scheduler-heap-v1\\scheduler_heap.dll"
+  ],
+  "compiler_sha256": "4b0a905d901d2dd9f0fd034c9c4b91ae9e1fd9ab29dc3a29b022b044e8b7ba44",
+  "heap_manifest_sha256": "d119b09c57e3e85fdc2a2d42f6f9a166547c5e706d1bc1bfa730bc4fae670b63",
+  "heap_DLL_sha256": "64e5e69898ee935c6a50bad70c9fbb85052cf700f9584487710f32ebd1af3ebe",
+  "test_DLL_sha256": "6d3f981c8ae31151a454f5911b939d16fe5e9515467566534c82cd2c9aeb68ac",
+  "source_sha256": {
+    "jp_native_context_win32.c": "ce404a4a7ec569999a8b77b8c2e86f54fba9650bed16e80229a8979d766db295",
+    "jp_native_scheduler.c": "764b0ddf47b40289fe6709beba7e2268fbf1dfecaddcc3b555b9fc9c8f148f8a",
+    "test_native_scheduler_heap.c": "a8375beec99bb15423e10a6938ac6d7daddbe2738a810b59543c8f13d85cf58b",
+    "jp_native_context.h": "2516b4d8a016fd65505b6540e184039629ef4138e80cd3a94cccd92a09c7dfd7",
+    "jp_native_scheduler.h": "baaca76ae6b6cac45c68fc251eea8f03fe4bd2c5cb50a0172aa8548e44c36278"
+  },
+  "verifier_sha256": "abfa045ed59702f443bab873d098a69cc772b3502d531aa08620541cca61e3da",
+  "overall_completion_percent": 10,
+  "game_event_playback_integrated": false,
+  "scope": "Isolated original native task heap; not the initialized full game frame loop.",
+  "verified_behaviors": [
+    "4096-byte data remains intact across actual fiber yields",
+    "Root children and parent subtree records use original heap exports",
+    "Parent completion reclaims suspended child",
+    "140 records exhaust the original arena without hanging",
+    "Shutdown restores exact total and largest free block sizes"
+  ]
+}

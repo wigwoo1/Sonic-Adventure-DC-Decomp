@@ -130,3 +130,102 @@ The root-child API gap noted for v5 is now addressed. Game-facing wrappers,
 original heap binding and actual stage/event integration remain pending.
 Evidence: analysis/jp_native_scheduler_root_children_verification.json.
 Whole-project estimate remains 10%.
+
+V7 supplies native per-thread status and unk_1c storage required by event
+playback and choice polling. State is zeroed at creation, preserved on restart,
+available under destructor current identity, and separate from root state.
+Tests cover yielded-state observation, restart with retained local data,
+exactly-once destructor reading final state, shutdown and root reinitialization.
+All existing scheduler regressions pass with warnings treated as errors.
+Evidence: analysis/jp_native_scheduler_state_verification.json.
+This is native scheduler support, not yet original thread_* entry-point or
+actual event playback integration. Heap/lifecycle binding remains next.
+Whole-project estimate remains 10%.
+
+Native scheduler now passes an isolated real-game-heap qualification. C-only
+fiber callbacks allocate records/data through the original native task runtime
+heap exports, preserve 4096 data bytes over yield, and release parent/child
+records. Exhaustion reaches 140 records and returns allocation failure; shutdown
+restores both total free space and largest free block exactly. No Python stack
+is suspended on a fiber. Private heap DLL is hash-checked before execution.
+Evidence: analysis/jp_native_scheduler_heap_verification.json; reproducer:
+jp_port_tools/verify_native_scheduler_heap.py. This proves allocator compatibility,
+not the full-game heap shutdown contract or actual event playback. Game-facing
+thread wrappers and stage lifetime binding remain pending. Estimate: 10%.
+
+V8 implements original destroy-all traversal without reading freed records.
+It removes top-level siblings and their descendants. The root's distinct child
+ring survives, matching original thread_root.next traversal. A call from inside
+a top-level subtree removes earlier siblings then cancels its own subtree,
+never returns into freed stack memory, and leaves later siblings running.
+Root/callback tests and prior scheduler regressions pass. The real-game-heap
+v2 test fills 140 records, destroys all, checks exact free/largest restoration,
+then creates and yields another thread before full shutdown. No leak remains.
+Evidence: analysis/jp_native_scheduler_destroy_all_verification.json.
+Actual stage thread_* binding and full-game lifecycle testing remain pending.
+Whole-project estimate remains 10%.
+
+Game-facing state API adapters now compile against the unchanged pinned
+system/thread.h: thread_get_data, thread_set_status, thread_get_status,
+thread_set_unk_1c, thread_get_unk_1c and thread_set_destructor. Explicit linker
+exports avoid adding conflicting DLL attributes to upstream declarations.
+Real-heap native tests call these entry points inside callbacks, from root
+using explicit handles, and during destruction. All pass, including 140-record
+exhaustion, exact free-space restoration and subsequent thread reuse.
+Evidence: analysis/jp_native_thread_state_api_verification.json.
+Creation/switching adapters and stage lifecycle binding remain pending.
+Whole-project estimate remains 10%.
+
+Five game-facing switching/lifetime adapters now compile against the unchanged
+thread.h: thread_yield, thread_start, thread_destroy, thread_destroy_all and
+thread_exit. Real native heap tests call them directly from root and fibers.
+Both self and suspended restart preserve state and destructor ownership;
+self restart and explicit exit never return to old callbacks. Seven expected
+destructors run, and heap totals/largest block are fully restored. Existing
+allocation exhaustion and data retention checks pass. No Python fiber frames.
+Evidence: analysis/jp_native_thread_switch_api_verification.json.
+Creation/init adapters, global current symbol and stage binding remain pending.
+Overall estimate remains 10%.
+
+Creation adapters verified against original header and real heap: thread_create,
+thread_create_child and thread_insert_before. NULL child parent chooses the
+running callback, or the distinct root-child ring when called from root.
+Tests cover both cases, explicit parent, insertion, exhaustion, invalid sizes,
+null callback and parent-return cleanup of its suspended implicit child.
+Native size adaptation preserves the full requested/default 4096 bytes as data
+plus record overhead; stack is separate. This increases memory cost versus the
+Dreamcast combined block and does not promise identical exhaustion behavior.
+Evidence: analysis/jp_native_thread_create_api_verification.json.
+Initialization/current-symbol/stage integration remains pending. Estimate: 10%.
+
+Original thread_init now initializes the scheduler through explicitly bound
+real-game heap callbacks. Binding is rejected while initialized; checked empty
+reset rejects live records, and an empty repeated init resets root state.
+Unlike original thread_init's documented dropped allocations, native init with
+live records fails fast rather than orphaning fiber stacks. Full stage flow
+must prove cleanup precedes initialization. Real-heap creation/switching/
+destruction/exhaustion regressions pass through the original init entry point.
+Evidence: analysis/jp_native_thread_init_api_verification.json.
+Global current identity and full stage-loop binding remain pending. Estimate 10%.
+
+Global thread_current now follows native scheduler identity through root entry,
+callback selection, destructor impersonation and return to root. Full-width
+root handles support status access and root-child creation explicitly. Shutdown
+clears the exported pointer. Original header declarations remain unchanged.
+Real-heap tests verify identities inside callbacks/destructors, across yields,
+and after reinitialization/shutdown. Generic scheduler v9 regressions also pass.
+Evidence: analysis/jp_native_thread_current_api_verification.json.
+Full stage/event integration remains pending. SH-4-only thread_next is not a
+native standalone scheduling API. Whole-project estimate remains 10%.
+
+Active-game thread probe now passes 143 menu/runtime checks. Prior unexplained
+exit was initialization rejection: streaming already owned the main-thread
+fiber. Context backend now borrows an existing root and never converts it back
+on shutdown; owned roots still convert back. Separate native tests cover both.
+The initialized game's real heap admits 46 probe records (140 in isolated
+heap), exhausts safely, and restores free/largest totals exactly. Thread API
+callbacks, restart, child cleanup and identity run; menu transition and complete
+parent shutdown then pass. No retail assets or private game DLLs published.
+Evidence: analysis/jp_native_thread_active_game_verification.json supersedes
+prior failure reports as current status; historical attempts remain unchanged.
+Actual stage-loop integration/event playback remains pending. Estimate: 10%.

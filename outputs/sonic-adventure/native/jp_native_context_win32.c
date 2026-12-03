@@ -10,6 +10,7 @@ struct jp_context {
 };
 static DWORD owner;
 static void *root;
+static int converted;
 static struct jp_context *contexts,*current;
 static int access_context(void){return !owner?2:owner!=GetCurrentThreadId()?3:0;}
 static int known(struct jp_context *p){for(struct jp_context *q=contexts;q;q=q->next)if(p==q)return 1;return 0;}
@@ -25,8 +26,8 @@ static VOID WINAPI enter_context(void *arg)
 int jp_context_initialize(void)
 {
     if(owner)return owner==GetCurrentThreadId()?2:3;
-    if(IsThreadAFiber())return 2;
-    root=ConvertThreadToFiberEx(NULL,FIBER_FLAG_FLOAT_SWITCH);
+    converted=!IsThreadAFiber();
+    root=converted?ConvertThreadToFiberEx(NULL,FIBER_FLAG_FLOAT_SWITCH):GetCurrentFiber();
     if(!root)return 4;
     owner=GetCurrentThreadId();return 0;
 }
@@ -62,7 +63,7 @@ int jp_context_finished(struct jp_context *target)
 int jp_context_shutdown(void)
 {
     int rc=access_context();if(rc)return rc;
-    if(current||contexts)return 2;
-    if(!ConvertFiberToThread())return 4;
-    root=NULL;owner=0;return 0;
+    if(current||contexts||!IsThreadAFiber()||GetCurrentFiber()!=root)return 2;
+    if(converted&&!ConvertFiberToThread())return 4;
+    root=NULL;owner=0;converted=0;return 0;
 }

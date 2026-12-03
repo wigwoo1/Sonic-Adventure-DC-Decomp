@@ -82,6 +82,12 @@ int main(void)
     assert(jp_context_destroy(a)==0&&!cancelled_return);
     assert(jp_context_shutdown()==0&&!IsThreadAFiber());
     assert(jp_context_initialize()==0&&jp_context_shutdown()==0);
-    puts("VERIFIED: 2000 resumptions, direct handoff, suspended cancellation, local state, ownership, cleanup and restart");
+    void *borrowed=ConvertThreadToFiberEx(NULL,FIBER_FLAG_FLOAT_SWITCH);assert(borrowed);
+    assert(jp_context_initialize()==0);
+    a=jp_context_create(suspended,NULL,1024*1024);assert(a);
+    assert(jp_context_switch(a)==0&&jp_context_destroy(a)==0);
+    assert(jp_context_shutdown()==0&&IsThreadAFiber()&&GetCurrentFiber()==borrowed);
+    assert(ConvertFiberToThread());
+    puts("VERIFIED: owned/borrowed root lifetime, resumptions, handoff, cancellation and cleanup");
     return 0;
 }

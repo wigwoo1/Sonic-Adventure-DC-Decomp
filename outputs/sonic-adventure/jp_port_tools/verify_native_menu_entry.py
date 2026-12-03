@@ -32,6 +32,7 @@ def main():
     ap=argparse.ArgumentParser()
     for n in ('workspace','build','track','output','assets','transition'):ap.add_argument('--'+n,type=Path,required=True)
     ap.add_argument('--movie-config',type=Path)
+    ap.add_argument('--thread-probe',type=Path)
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -352,6 +353,27 @@ def main():
                     check(bytes(flags)==before_flags,'event query preserves shared progress bytes')
             finally:C.memmove(C.addressof(flags),saved_flags,512)
             check(bytes(flags)==saved_flags,'event query fixture restores original game progress')
+        if a.thread_probe:
+            probe_dir=a.thread_probe.resolve()
+            proof=read(probe_dir/'verification.json')
+            probe_path=probe_dir/'scheduler_heap.dll'
+            import hashlib
+            check(hashlib.sha256(probe_path.read_bytes()).hexdigest()==proof['test_DLL_sha256'],
+                  'native thread probe DLL matches qualified build')
+            probe=C.CDLL(str(probe_path))
+            check(True,'thread probe DLL loaded')
+            bind(probe,'jp_test_scheduler_log',None,C.c_wchar_p)(str(d/'thread_assertion.txt'))
+            allocate_pointer=C.cast(f.jp_heap_allocate,P)
+            release_pointer=C.cast(f.jp_heap_release,P)
+            stats_pointer=C.cast(f.jp_heap_statistics,P)
+            check(True,'active game heap export addresses resolved')
+            count=bind(probe,'jp_test_scheduler_heap',I,P,P,P)(
+                allocate_pointer,release_pointer,stats_pointer)
+            check(count>0,'thread APIs use active game heap and restore free totals without heap reset')
+            check(C.c_void_p.in_dll(probe,'thread_current').value is None,
+                  'thread probe releases fibers and clears current identity before menu reset')
+            (d/'thread_probe.json').write_text(json.dumps(dict(exhaustion_thread_count=count,
+                probe_sha256=proof['test_DLL_sha256'],active_game_heap=True,stage_loop_integrated=False),indent=2)+'\n')
         hidden=C.c_int8.in_dll(f,'hud_hidden')
         drawing=C.c_int32.in_dll(present,'draw_off')
         for item in fields.values():item.value=17
@@ -393,4 +415,14 @@ def main():
         bind(f,'jp_textures_shutdown',None)()
         bind(f,'jp_queue_shutdown',None)()
         (d/'result.json').write_text(json.dumps(dict(status=status,checks=len(labels),labels=labels,playable=False,overall_completion_percent=10),indent=2)+'\n')
-if __name__=='__main__':main()
+if __name__=='__main__':
+    try:main()
+    except BaseException:
+        # Native startup can leave the process console unavailable. Preserve
+        # Python failures separately from faulthandler's native-crash stream.
+        import traceback
+        if '--output' in sys.argv:
+            diagnostic=Path(sys.argv[sys.argv.index('--output')+1])
+            if diagnostic.is_dir():
+                (diagnostic/'python_exception.txt').write_text(traceback.format_exc())
+        raise

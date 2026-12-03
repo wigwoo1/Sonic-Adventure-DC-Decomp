@@ -8,6 +8,36 @@ static char trace[64],ended[32];static int used,done,allocations,fail;
 static struct jp_thread *victim;
 static int cancellation_returned,survivor_ran;
 static int restart_returned,replacement_runs;
+static int state_destructor_runs;
+static int destroy_all_returned;
+static void destroy_all_entry(void *arg)
+{
+    (void)arg;
+    jp_scheduler_destroy_all();
+    destroy_all_returned++;
+}
+static void state_destructor(void)
+{
+    struct jp_thread_state *s=jp_scheduler_state(NULL);
+    assert(s&&s->status==2&&s->unk_1c==-12345);state_destructor_runs++;
+}
+static void state_replacement(void *arg)
+{
+    (void)arg;struct jp_thread_state *s=jp_scheduler_state(NULL);
+    assert(s&&s->status==1&&s->unk_1c==-12345);
+    assert(*(int *)jp_scheduler_data(NULL)==9876);
+    s->status=2;
+}
+static void state_entry(void *arg)
+{
+    (void)arg;struct jp_thread_state *s=jp_scheduler_state(NULL);
+    assert(s&&s->status==0&&s->unk_1c==0);
+    s->status=1;s->unk_1c=-12345;
+    *(int *)jp_scheduler_data(NULL)=9876;
+    assert(jp_scheduler_destructor(NULL,state_destructor)==0);
+    assert(jp_scheduler_yield()==0);
+    assert(0); /* Replaced while suspended; old continuation must not execute. */
+}
 static void *allocate(size_t n){if(fail)return NULL;void *p=malloc(n);if(p)allocations++;return p;}
 static void release(void *p){allocations--;free(p);}
 static void destructor(void){int *id=jp_scheduler_data(NULL);assert(id);ended[done++]=(char)('0'+*id);}
@@ -130,6 +160,42 @@ int main(void)
     assert(used==15&&!memcmp(trace,"123451234512345",15));
     assert(jp_scheduler_step()==0&&done==5&&!memcmp(ended,"21345",5));
     assert(jp_scheduler_shutdown()==0&&allocations==0);
-    puts("VERIFIED: separate root children/siblings, distinct insertion, restart, cancellation, cleanup");
+    assert(jp_scheduler_initialize(allocate,release)==0);
+    struct jp_thread_state *root_state=jp_scheduler_state(NULL);assert(root_state);
+    assert(root_state->status==0&&root_state->unk_1c==0);
+    root_state->status=77;root_state->unk_1c=88;
+    a=jp_scheduler_create(NULL,state_entry,NULL,sizeof(int));assert(a);
+    assert(jp_scheduler_step()==0);
+    assert(jp_scheduler_state(a)->status==1&&jp_scheduler_state(a)->unk_1c==-12345);
+    assert(jp_scheduler_state(NULL)==root_state&&root_state->status==77&&root_state->unk_1c==88);
+    assert(jp_scheduler_restart(a,state_replacement,NULL)==0);
+    assert(jp_scheduler_step()==0&&state_destructor_runs==1&&allocations==0);
+    assert(jp_scheduler_shutdown()==0&&!jp_scheduler_state(NULL));
+    assert(jp_scheduler_initialize(allocate,release)==0);
+    assert(jp_scheduler_state(NULL)->status==0&&jp_scheduler_state(NULL)->unk_1c==0);
+    assert(jp_scheduler_shutdown()==0);
+    used=done=0;
+    assert(jp_scheduler_initialize(allocate,release)==0);
+    assert(jp_scheduler_create_root_child(worker,(void *)(intptr_t)1,4));
+    a=jp_scheduler_create(NULL,worker,(void *)(intptr_t)2,4);assert(a);
+    assert(jp_scheduler_create(a,worker,(void *)(intptr_t)3,4));
+    assert(jp_scheduler_step()==0&&used==3);
+    assert(jp_scheduler_destroy_all()==0&&allocations==1);
+    assert(done==2&&!memcmp(ended,"32",2));
+    assert(jp_scheduler_destroy_all()==0); /* Repeated cleanup remains safe. */
+    assert(jp_scheduler_step()==0&&used==4&&trace[3]=='1');
+    assert(jp_scheduler_shutdown()==0&&allocations==0);
+    /* A child destroys earlier siblings and its own ancestor; later sibling
+     * still runs this turn, and the canceled caller never returns. */
+    used=done=survivor_ran=0;
+    assert(jp_scheduler_initialize(allocate,release)==0);
+    assert(jp_scheduler_create(NULL,worker,(void *)(intptr_t)1,4));
+    a=jp_scheduler_create(NULL,worker,(void *)(intptr_t)2,4);assert(a);
+    assert(jp_scheduler_create(a,destroy_all_entry,NULL,0));
+    assert(jp_scheduler_create(NULL,survivor,NULL,0));
+    assert(jp_scheduler_step()==0&&!destroy_all_returned&&survivor_ran==1);
+    assert(done==2&&!memcmp(ended,"12",2)&&allocations==0);
+    assert(jp_scheduler_shutdown()==0);
+    puts("VERIFIED: destroy-all root/callback behavior, surviving siblings, root children and regressions");
     return 0;
 }

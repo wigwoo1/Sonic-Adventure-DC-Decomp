@@ -1,0 +1,44 @@
+{
+  "status": "native_event_thread_state_lifetime_verified",
+  "compile_command": [
+    "C:\\Program Files (x86)\\Microsoft Visual Studio\\18\\BuildTools\\VC\\Tools\\Llvm\\x64\\bin\\clang.exe",
+    "--target=x86_64-pc-windows-msvc",
+    "-std=c17",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\outputs\\sonic-adventure\\native\\jp_native_context_win32.c",
+    "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\outputs\\sonic-adventure\\native\\jp_native_scheduler.c",
+    "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\outputs\\sonic-adventure\\native\\test_native_scheduler.c",
+    "-o",
+    "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-scheduler-v7\\context_test.exe"
+  ],
+  "build_exit": 0,
+  "runtime_exit": 0,
+  "runtime_output": "VERIFIED: event state survives yield/restart/destruction; root isolation and scheduler regressions",
+  "compiler_sha256": "4b0a905d901d2dd9f0fd034c9c4b91ae9e1fd9ab29dc3a29b022b044e8b7ba44",
+  "source_sha256": {
+    "jp_native_context_win32.c": "ce404a4a7ec569999a8b77b8c2e86f54fba9650bed16e80229a8979d766db295",
+    "jp_native_scheduler.c": "764b0ddf47b40289fe6709beba7e2268fbf1dfecaddcc3b555b9fc9c8f148f8a",
+    "test_native_scheduler.c": "87846706d12e3584a0a52bf7eb526266bc094bd0e26224d71b7af6b8c46870be",
+    "jp_native_context.h": "2516b4d8a016fd65505b6540e184039629ef4138e80cd3a94cccd92a09c7dfd7",
+    "jp_native_scheduler.h": "baaca76ae6b6cac45c68fc251eea8f03fe4bd2c5cb50a0172aa8548e44c36278"
+  },
+  "executable_sha256": "76ab6c52408965e2cddd4b5d9243d38f16864b6224105ef033763b35b49c9251",
+  "game_scheduler_integrated": false,
+  "overall_completion_percent": 10,
+  "verified_behaviors": [
+    "New state is zeroed",
+    "Root and callback state are isolated",
+    "Status, auxiliary state and local data survive suspended restart",
+    "Destructor sees final state exactly once",
+    "Shutdown rejects state access and reinitialization clears root state",
+    "Existing ordering, insertion, cancellation and restart regressions pass"
+  ],
+  "limitations": [
+    "Original game thread entry points and heap binding not integrated",
+    "No actual event playback yet",
+    "State/data pointers must not outlive their thread"
+  ]
+}

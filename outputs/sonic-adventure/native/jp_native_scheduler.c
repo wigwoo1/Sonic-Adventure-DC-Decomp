@@ -8,6 +8,7 @@ struct jp_thread {
     struct jp_thread *next,*prev,*parent,*child,*all;
     struct jp_context *context;
     void (*destructor)(void);
+    struct jp_thread_state state;
 };
 static struct jp_thread root,root_children,*current,*all;
 static void *(*allocate_memory)(size_t);
@@ -16,6 +17,9 @@ static DWORD owner;
 static int stepping,closing;
 static struct jp_thread *pending_destroy;
 static struct jp_context *pending_restart;
+static void (*identity_observer)(struct jp_thread *);
+static void select_current(struct jp_thread *p)
+{current=p;if(identity_observer)identity_observer(p?p:&root);}
 static int access_scheduler(void){return !owner?2:owner!=GetCurrentThreadId()?3:0;}
 static int known(struct jp_thread *p){for(struct jp_thread *q=all;q;q=q->all)if(p==q)return 1;return 0;}
 static struct jp_thread *after(struct jp_thread *p)
@@ -30,7 +34,7 @@ static struct jp_thread *after(struct jp_thread *p)
 static void retire(struct jp_thread *p)
 {
     while(p->child)retire(p->child);
-    if(p->destructor){struct jp_thread *saved=current;current=p;p->destructor();current=saved;}
+    if(p->destructor){struct jp_thread *saved=current;select_current(p);p->destructor();select_current(saved);}
     if(p->parent->child==p)p->parent->child=p->next==p?NULL:p->next;
     p->prev->next=p->next;p->next->prev=p->prev;
     struct jp_thread **at=&all;while(*at!=p)at=&(*at)->all;*at=p->all;
@@ -45,6 +49,19 @@ int jp_scheduler_initialize(void *(*a)(size_t),void (*f)(void *))
     memset(&root,0,sizeof root);memset(&root_children,0,sizeof root_children);
     root_children.parent=&root;allocate_memory=a;release_memory=f;
     current=NULL;all=NULL;pending_destroy=NULL;pending_restart=NULL;owner=GetCurrentThreadId();return 0;
+}
+int jp_scheduler_reset_empty(void)
+{
+    int rc=access_scheduler();if(rc)return rc;
+    if(stepping||closing||all)return 2;
+    memset(&root.state,0,sizeof root.state);return 0;
+}
+int jp_scheduler_is_initialized(void){return owner!=0;}
+struct jp_thread *jp_scheduler_root(void){return access_scheduler()?NULL:&root;}
+int jp_scheduler_observe_current(void (*observer)(struct jp_thread *))
+{
+    int rc=access_scheduler();if(rc)return rc;if(stepping||closing)return 2;
+    identity_observer=observer;if(observer)observer(current?current:&root);return 0;
 }
 static struct jp_thread *create_at(struct jp_thread *parent,void (*entry)(void *),void *arg,size_t bytes)
 {
@@ -83,7 +100,7 @@ int jp_scheduler_step(void)
     int rc=access_scheduler();if(rc)return rc;if(stepping||closing)return 2;
     stepping=1;struct jp_thread *p=root_children.child?root_children.child:root.child;
     while(p){
-        current=p;rc=jp_context_switch(p->context);current=NULL;
+        select_current(p);rc=jp_context_switch(p->context);select_current(NULL);
         if(rc)break;
         if(pending_restart){
             if(jp_context_destroy(p->context))ExitProcess(83);
@@ -131,8 +148,21 @@ int jp_scheduler_destroy(struct jp_thread *p)
     }
     closing=1;retire(p);closing=0;return 0;
 }
+int jp_scheduler_destroy_all(void)
+{
+    int rc=access_scheduler();if(rc)return rc;if(closing)return 2;
+    while(root.child){rc=jp_scheduler_destroy(root.child);if(rc)return rc;}
+    return 0;
+}
 void *jp_scheduler_data(struct jp_thread *p)
 {if(access_scheduler())return NULL;if(!p)p=current;return p&&known(p)?p+1:NULL;}
+struct jp_thread_state *jp_scheduler_state(struct jp_thread *p)
+{
+    if(access_scheduler())return NULL;
+    if(!p)p=current;
+    if(!p||p==&root)return &root.state;
+    return known(p)?&p->state:NULL;
+}
 struct jp_thread *jp_scheduler_current(void){return access_scheduler()?NULL:current;}
 int jp_scheduler_destructor(struct jp_thread *p,void (*destroy)(void))
 {int rc=access_scheduler();if(rc)return rc;if(closing)return 2;if(!p)p=current;if(!p||!known(p))return 1;p->destructor=destroy;return 0;}
@@ -142,5 +172,6 @@ int jp_scheduler_shutdown(void)
     closing=1;while(root_children.child)retire(root_children.child);
     while(root.child)retire(root.child);closing=0;
     rc=jp_context_shutdown();if(rc)return rc;
+    if(identity_observer)identity_observer(NULL);identity_observer=NULL;
     owner=0;allocate_memory=NULL;release_memory=NULL;return 0;
 }
