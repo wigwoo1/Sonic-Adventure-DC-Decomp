@@ -68,6 +68,7 @@ def main():
     ap.add_argument('--event-capture-guard',action='store_true')
     ap.add_argument('--event-present-error',action='store_true')
     ap.add_argument('--event-controls',action='store_true')
+    ap.add_argument('--camera-overrides',action='store_true')
     ap.add_argument('--dispatcher-tail',action='store_true')
     ap.add_argument('--character-reset',action='store_true')
     ap.add_argument('--transition-reset',action='store_true')
@@ -517,6 +518,9 @@ def main():
         if a.event_controls:
             from verify_native_event_controls import verify_in_game as verify_event_controls
             verify_event_controls(b,f,d,check)
+        if a.camera_overrides:
+            from verify_native_camera_overrides import verify_in_game as verify_camera_overrides
+            verify_camera_overrides(f,d,check)
         if a.easy_emit_gpu:
             if a.easy_object:
                 from verify_native_easy_object import verify_in_game as verify_objects

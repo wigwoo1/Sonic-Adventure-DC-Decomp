@@ -1,0 +1,87 @@
+Original camera override and saved-state manager (2026-12-03)
+
+Status: VERIFIED for this manager milestone. Whole project approximately 10%
+of weighted milestones; goal active. Japanese matching/GCC baselines remain
+verified. Native gameplay, English integration, enhancements, VMU features and
+later ports remain incomplete. No playable PC executable.
+
+The original event camera calls a camera-mode manager that was missing from
+the linked native baseline. Eighteen original public camera APIs, three
+private helper bodies, the original camera records/pointers and the original
+SAVE_SLOT/RESTORE_SLOT macros now link in the native Frame owner. These cover
+mode selection, ordinary event overrides/restoration, higher-priority
+overrides/restoration, debug take/release, start/restore preferences,
+perspective/step queries and adjustment selection. Complete upstream bodies
+remain a pinned external dependency; the builder extracts them privately.
+
+The existing camera_work pointer is reused from its original shared provider.
+The added camera_state pointer refers to the single original state record.
+No replacement camera manager or production fallback modes are introduced.
+All earlier Frame objects and twenty-two other runtime DLLs retain their hashes.
+
+Qualification
+The complete initialized-game suite passed 4,170 runtime checks. Within it,
+three native manager fixtures passed 50 assertions each (150 total). They
+created and retired 57 actual original mode-change tasks. Each task first
+executes the original callback that schedules destruction, then its actual
+destruction callback frees TASK_EXTRA and returns the task to the original
+pool. A sentinel in level 6 bounds the fixture's own tasks so unrelated tasks
+are neither stepped nor destroyed. Complete heap size and largest free block
+return to their prior values after every run.
+
+Tests cover NORMAL, EVENT, COMP, COLI and DEBUG levels; repeated overrides;
+priority rejection without state/task changes; saved collision, flags, mode,
+function and adjustment references; restore preferences; waiting adjustments;
+normal/high restore; debug take/release; scalar queries and step resets.
+All original control/adjust/state bytes, mode/layout pointers, preferences,
+counters and the existing camera_work pointer are restored afterward.
+
+The fixture binds synthetic, bounded mode/adjust/layout tables. Its mode and
+adjust callbacks are fixture data used to check selection and preservation;
+original game camera-mode callbacks are not executed or replaced by them in
+production. Original functions can read collision[-1] or mode[-1] while saving
+or restoring custom modes. Each fixture array retains a complete prefix record
+so those accesses are within its actual allocation. Tests preserve the
+original behavior, including saved adjustment coming from the collision
+record and nested custom-mode restoration reading type from the prefix.
+Construction and qualification of real native stage tables remain open.
+
+The native compile and Frame link completed without diagnostics. COFF checks
+confirm a single provider for all recovered public APIs, original camera
+globals, camera_work, task primitives and the current frame-capture boundary.
+The new owner emits no floating-point arithmetic/conversion operations.
+Existing script/fiber tests, event capture rejection, actual kmRender terminal
+error notification and orderly initialized-parent shutdown still pass. All
+three native Sonic actor captures match the earlier PNG references exactly.
+They remain isolated renderer/animation tests, not views driven by the new
+camera manager or proof of stage/gameplay execution.
+
+Private qualified build: work/sonic-adventure/jp-native-camera-overrides-v2
+Use camera_overrides_build.command as the current Frame link recipe. Earlier
+recipes remain recorded for their own previous qualification. The runtime
+directory contains camera_overrides.json, the complete result and captures.
+The earlier public verifier is preserved under proof-source-snapshot at its
+historical hash. See analysis/jp_native_camera_overrides_verification.json for
+source/binary/proof hashes, original body hashes, cases and provider checks.
+
+Reproduction (PowerShell, workspace root; prior private baseline required):
+python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_overrides.py --workspace . --baseline work/sonic-adventure/jp-native-event-controls-v1 --output work/sonic-adventure/jp-native-camera-overrides-NEW
+
+Run verify_native_menu_entry.py against that new directory with the existing
+local JP track/assets/transition paths and full regression flags. Add
+--camera-overrides to the prior event-controls/asset/capture/actor GPU flags.
+Keep --event-present-error for the separately observed terminal render-error
+and normal parent-shutdown check. Use fresh output directories.
+
+Next: original event-camera interpolation, following, aiming, paths and FOV
+updates, reusing this real manager for take/release. The original camera task,
+actual mode/adjust tables, stage collision integration and complete event
+module lifetimes still need qualification. Original manager calls require
+valid initialized records, table indices and borrowed callback/work lifetimes;
+this is not a new camera initialization service. Original mode-change task
+allocation remains unchecked. Sol High suits the next native camera work;
+Luna Low suits routine documentation. No escalation or goal pause was needed.
+
+Public updates contain authored source/tools/docs/evidence. Retail inputs,
+generated external game bodies, combined game/data DLLs and derived images
+remain private. Public support archives remain incomplete research artifacts.
