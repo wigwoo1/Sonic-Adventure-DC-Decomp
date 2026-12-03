@@ -331,3 +331,11 @@ line/block placement; guard words remain intact. Combined runtime: 1262 checks.
 These are CPU glyph pixels; complete glyph texture upload/render and dialogue
 playback remain unverified. Font tables and combined DLL remain private.
 Evidence: analysis/jp_native_bitmap_font_runtime_verification.json. Estimate 10%.
+
+Original printed ASCII/Shift JIS glyphs now pass the actual bitmap upload
+queue and GPU draw path. Initial and replacement text have 3014 and 1473 ink
+pixels; full-frame glyph masks match with zero mismatches. Uploaded surface
+bytes equal bitmap bytes, reupload keeps one owned surface and cleanup restores
+the prior count. Combined runtime: 1287 checks. Full dialogue/event playback
+and localization remain unfinished; screenshots/font data stay private.
+Evidence: analysis/jp_native_bitmap_font_gpu_verification.json. Estimate 10%.
