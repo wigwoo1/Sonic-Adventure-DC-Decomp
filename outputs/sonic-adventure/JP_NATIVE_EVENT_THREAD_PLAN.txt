@@ -409,3 +409,31 @@ Next: inspect actor movement/collision/ground and draw dependencies before
 connecting the original event actor loop. Routine evidence review can use
 Luna Low; native actor integration should use GPT-6.1 Sol Medium or higher
 according to observed difficulty. Goal remains active through model changes.
+
+Path dependency audit against the queue baseline: original angles_to_zxy and
+event_paths_step compile without pointer-warning suppression. Fourteen external
+references remain; heap_free is already defined in the linked task object.
+Do not add a second heap owner. njFraction has an original SDK C implementation
+at sdk/ninja/njFraction.c. player_motion has an existing player-core owner recipe
+in build_native_player_core.py; reuse its owner before adding new storage.
+ground_below needs world_objects/count/list_near and polygon_find_heights.
+Use its upstream GCC no-floor slope initialization when compiling for native
+Windows; the non-GCC original leaves slope angles uninitialized without a floor.
+Next: integrate these genuine dependencies into the current coherent bundle,
+then verify path movement including queue completion and the original post-free
+flags read against actual heap behavior. No path movement executed by this audit.
+Evidence: analysis/jp_native_event_paths_dependency_audit.json. Estimate 10%.
+
+Ground dependency preparation: pinned ground_below compiles for Windows with
+the upstream GCC no-floor fix enabled after SDK header inclusion. Defining
+GCC before ninja.h selected SH-4 zam headers; the corrected placement preserves
+native SDK declarations. Ground references njScalor, polygon_find_heights,
+world_count, world_list_near and world_objects (plus compiler _fltused).
+These need genuine collision-world providers before path runtime linking.
+Correction to the earlier note: sdk/ninja/njFraction.c is an SH-4 inline-assembly
+tail call to modff, excluded under Clang; it is not portable C. Its Windows
+replacement must preserve signed fractional behavior through modff.
+No new callbacks, duplicated heap owner or dummy collision services created.
+Compiled objects/generated upstream bodies remain private. No movement runtime
+claim is made. Evidence: analysis/jp_native_event_ground_dependency_audit.json.
+Estimate remains 10%. Continue Sol Medium with collision-world integration.
