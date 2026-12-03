@@ -56,17 +56,32 @@ def preview_window_handle():
 
 
 class WindowsInput:
-    def __init__(self, dll, window, source=None):
-        library = C.CDLL(str(dll))
+    @classmethod
+    def borrow(cls, dll, *, first_connected=False):
+        """Read an already-live owner; never initialize or shut it down."""
+        instance = cls.__new__(cls)
+        instance._connect(C.CDLL(str(dll)))
+        instance.borrowed = True
+        instance.first_connected = first_connected
+        instance.info()  # ABI, owner-thread and initialized-state checks.
+        return instance
+
+    def _connect(self, library):
         self.library = library
-        self.source = source
-        self.shutdown = bind(library, 'jp_input_shutdown', I)
         self.poll = bind(library, 'jp_input_poll', I)
         self.record = bind(library, 'jp_input_record', C.POINTER(Peripheral), U)
         self.snapshot = bind(library, 'jp_input_snapshot', I, C.POINTER(Info))
         if (bind(library, 'jp_input_record_size', C.c_size_t)() != C.sizeof(Peripheral) or
                 bind(library, 'jp_input_info_size', C.c_size_t)() != C.sizeof(Info)):
             raise RuntimeError('The Windows input DLL has an incompatible controller record layout')
+
+    def __init__(self, dll, window, source=None):
+        library = C.CDLL(str(dll))
+        self._connect(library)
+        self.borrowed = False
+        self.first_connected = False
+        self.source = source
+        self.shutdown = bind(library, 'jp_input_shutdown', I)
         initialize = bind(library, 'jp_input_initialize', I, P, U, P, P)
         flags = KEYBOARD_AND_CONTROLLERS if source is None else 0
         code = initialize(window, flags, C.cast(source, P) if source is not None else None, None)
@@ -77,6 +92,8 @@ class WindowsInput:
         return self
 
     def __exit__(self, _kind, _error, _trace):
+        if self.borrowed:
+            return
         code = self.shutdown()
         if code:
             raise RuntimeError(f'Could not shut down the Windows input provider ({code})')
@@ -85,7 +102,15 @@ class WindowsInput:
         code = self.poll()
         if code:
             raise RuntimeError(f'Windows input polling failed ({code})')
-        record = self.record(0)
+        slot = 0
+        if self.first_connected:
+            mask = self.info().connected_mask
+            if not mask:
+                self.last_port = None
+                return Peripheral()
+            slot = next(port for port in range(4) if mask & (1 << port))
+        self.last_port = slot
+        record = self.record(slot)
         if not record:
             raise RuntimeError('The Windows input provider did not return port A')
         return record.contents

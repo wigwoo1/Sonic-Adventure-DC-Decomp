@@ -47,3 +47,116 @@ consumed and queue drained. Elapsed time was 120.72 seconds versus 108.68
 seconds of nominal video. Sustained real-time performance remains unqualified.
 See analysis/host_complete_opening_movie_playback_verification.json.
 
+Instrumented repeat: all 3,257 frames completed in 108.75 seconds versus
+108.68 seconds nominal. Video and PCM hashes exactly match the earlier run;
+all audio drained. No frame was more than one frame interval late against
+the consumed-audio clock. The earlier slowdown did not reproduce and its
+cause is undetermined. No playback behavior was changed to obtain this result.
+The preview now records rendering duration, late-frame count, maximum
+lateness, native silence frames and device clock values. Silence includes
+startup and the intentional video-only tail; it is not an underrun count.
+See analysis/host_movie_timing_full_probe.json and host_movie_timing_short_probe.json.
+This verifies one sustained muted host run, not physical audible sync or
+movie integration into the original game dispatcher.
+
+Original fade calculations are now separately qualified in a private Windows
+DLL. build_native_movie_fades.py verifies the pinned movie source, extracts
+movie_fade_start and movie_fade_step without changing their bodies, and builds
+them with host brightness/volume/time adapters. verify_native_movie_fades.py
+passes 120 boundary checks, including deferred Start during fade-in, the
+15-frame skip, half fade and credits overlay. Evidence is recorded in
+analysis/jp_native_movie_fades_verification.json.
+
+These calculations are not yet applied by host_movie_preview.py. The original
+loop's update cadence must be qualified before combining its frame-based
+fades with decoded video timestamps. The GCC source permits Start on every
+movie; the retail source permits it only on the opening. The private wrapper
+currently follows retail opening-only behavior. Generated game-derived C,
+objects and the calculation DLL stay in work and are not public artifacts.
+
+Latest integration: host_movie_preview.py now accepts --fade-build DIRECTORY
+and --fade-frame FRAME for full opening fades at 30000/1001. For SLH448_1.SFD,
+use work/sonic-adventure/jp-native-movie-fades-v2 and frame 170. For the second
+opening movie the source table specifies frame 3180. Omitting these options
+retains the existing unmodified-frame diagnostic mode.
+
+The first complete opening movie now presents 200 faded frames in 6.70 seconds
+with all 320,018 PCM frames drained. A 90-frame native capture exactly matches
+the composed backbuffer. RGB fade boundary fixtures also preserve alpha.
+The original renderer packs brightness directly into each colour byte;
+the host applies that byte as a multiplier over 255 (full level is 192).
+The pinned middleware resets its field counter at StartFrame and returns the
+main fiber after two vertical blanks. This source evidence supports the
+opening's decoded 30000/1001 cadence; physical hardware timing is not traced.
+See analysis/host_movie_faded_opening_verification.json. Start input, skip
+volume application, list playback and original startup integration remain pending.
+
+Latest Start input integration: add --input-library
+work/sonic-adventure/jp-native-peripheral-input-v4/jp_native_input.dll alongside
+the fade options. Focus the preview and press Enter, or controller Start.
+The existing native input provider supplies press edges. The original fade
+logic defers a press during fade-in, fades to black, and ends playback without
+decoding or draining the rest of the movie. Context cleanup closes its audio
+session and decoder processes. Skip audio-volume attenuation is still pending.
+
+verify_host_movie_skip.py exercised two scripted Start presses through the
+actual native input provider, decoder, renderer and audio session. Early
+press completed at 47 displayed frames; a press after fade-in completed at
+76 frames. Holding Start produced exactly one press event; both audio workers
+were confirmed stopped afterward. Some frames were late in these loaded test
+runs, so this evidence does not qualify smooth timing. Physical key/controller
+operation remains a manual check. See analysis/host_movie_start_skip_verification.json.
+
+Opening-list runner: host_opening_sequence.py reads the pinned original list,
+checks both local movie files before playback, and runs their fades in order.
+Its required arguments are --upstream, --assets (the local SONICADV directory),
+--build, --decoder, --audio and --fades. Optional --input-library and
+--mute-audio have the same meaning as in the individual preview.
+
+The verified sequence completed SLH448_1.SFD then started SAH448_6.SFD, where
+a scripted native Start press ended the opening. A separate run pressed Start
+in the first movie and confirmed that the second never started. Both retain
+the original opening result of 1. Reports are
+analysis/host_opening_sequence_verification.json and
+analysis/host_opening_sequence_skip_verification.json.
+
+Each movie currently owns a separate preview window and PCM session. This is
+not yet the original game-mode dispatcher or a seamless shared game window.
+Skip volume research traces movie volume through mwRnaSetOutVol, mwSndSetVol
+and sdPstmSetVol into a sound-driver command. Its final loudness curve has
+not been established; the host does not substitute a guessed curve.
+
+Latest window ownership: the opening runner now owns one MovieWindow for the
+whole list. Each clip borrows that native window; it closes its own input,
+audio and decoder resources without closing the window. Standalone preview
+still creates and closes its own window. Cleanup closes the owned display
+even if another resource's cleanup raises an error.
+
+verify_host_movie_shared_window.py completed the first 200-frame movie and
+skipped the second at 76 frames, recording the identical native window handle
+for both. It also rejected a missing movie, verified the borrowed window stayed
+live, and successfully presented another clip in it before owner shutdown.
+Evidence: analysis/host_movie_shared_window_verification.json.
+Audio and input sessions still restart between clips; the original game
+dispatcher and skip-volume attenuation remain pending.
+
+Game-owned display handoff: MovieWindow.borrow(renderer_dll, window_object,
+640, 480) wraps the actual renderer object returned by jp_device_window.
+Pass that view as opening_sequence(..., display=view). The sequence borrows
+the view and leaves it live; closing the view never closes the external GPU
+or game window. Do not pass the System HWND in place of the renderer object.
+The original System remains responsible for final renderer shutdown.
+
+Boot/logo integration verification: the real complete native game initializer,
+checked boot_new_game and original 190-presentation logo now precede both
+opening movies in the original System-owned window. All 200 plus 3,257 video
+frames completed; both PCM queues drained. The borrowed view left the window
+live, and the normal original/native parent shutdown and borrowed-owner cleanup
+passed. Total runtime checks: 41. The first movie took 6.71 seconds; the second
+took 108.69 seconds, with 335 late frames. Smooth pacing remains unqualified.
+Evidence: analysis/jp_native_boot_logo_opening_verification.json.
+
+This harness invokes the host movie provider after the original logo requests
+it. The original game_mode_step, post-movie menu transition and gameplay remain
+pending. The window handoff is verified independently of those missing pieces.
+

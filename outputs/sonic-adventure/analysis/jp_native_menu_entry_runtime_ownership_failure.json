@@ -1,0 +1,89 @@
+{
+  "overall_completion_percent": 10,
+  "playable": false,
+  "menu_entry_linked": true,
+  "runtime_verified": false,
+  "blocker": "Native frame and stage-service DLL exports resolve stage_current to different storage addresses.",
+  "runtime_attempts": [
+    {
+      "output": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-menu-entry-v4\\runtime",
+      "failure": "act_current is not exported from frame DLL; test inspection corrected to actual stage owner."
+    },
+    {
+      "output": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-menu-entry-v4\\runtime-v2",
+      "failure": "Address-equality check detects duplicate stage_current storage."
+    }
+  ],
+  "passed_before_failure": {
+    "case": "normal",
+    "checks": 36,
+    "assertions": [
+      "native game and presentation snapshot ABI widths",
+      "actual borrowed prerequisite jp_queue_initialize",
+      "actual borrowed prerequisite jp_frames_initialize",
+      "actual borrowed prerequisite jp_textures_initialize",
+      "actual borrowed prerequisite jp_render_state_initialize",
+      "original shared main buffer registered",
+      "actual borrowed VMU media/LCD owner",
+      "actual copied System/MainBoot and higher constructor options",
+      "actual jp_game_init_snapshot",
+      "actual jp_system_snapshot",
+      "complete original initializer owns actual full native dependency graph",
+      "complete original successful initialization call order executed exactly once",
+      "actual original Sofdec preinit selects retained full-width stack end without touching its bytes",
+      "same original main globals and real owned ADXT chain initialized",
+      "actual jp_present_snapshot",
+      "two genuine native presentations completed on the actual inherited logical clock phase",
+      "native motion owner starts",
+      "native assets start",
+      "native character textures start",
+      "same shared main mode advances to LOGO",
+      "repeated BOOT entry rejected after transition",
+      "complete checked boot_new_game succeeds with actual Sonic resources",
+      "Sonic selected",
+      "all three reset save records validate",
+      "original stage_begin enables messages for the prepared save",
+      "actual jp_system_snapshot",
+      "renderer object resolves to the System HWND",
+      "readback uses the renderer window object",
+      "original logo requests opening movie",
+      "original show fade and end phases execute",
+      "original logo releases all six logo textures",
+      "shared story flag initially enabled before menu",
+      "menu resets shared demo recording and story delay fields",
+      "menu updates actual HUD and presentation drawing fields",
+      "menu disables the original shared story flag",
+      "menu selects practice stage act zero through actual stage owner"
+    ]
+  },
+  "stage_definition_candidates": [
+    {
+      "symbol": "stage_current",
+      "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-boot-reset-v3\\boot_reset_original.obj",
+      "sha256": "9330efc7f3bfd551da7f411c2006639136514adc210455d37609dc8c733ce269"
+    },
+    {
+      "symbol": "stage_current",
+      "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-effects-v10\\game_sdk.obj",
+      "sha256": "dfda232da25b859e741d14107f0f53e19e817f7818b96f318bd34d6e0f62dc5a"
+    },
+    {
+      "symbol": "act_current",
+      "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-effects-v10\\game_sdk.obj",
+      "sha256": "dfda232da25b859e741d14107f0f53e19e817f7818b96f318bd34d6e0f62dc5a"
+    },
+    {
+      "symbol": "stage_current",
+      "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-sound-placement-v4\\game_sdk.obj",
+      "sha256": "4393d1c9f8bafc2a0de9b88ebd52ce517b40771b60bc79b8f0585ba4faea4b07"
+    },
+    {
+      "symbol": "act_current",
+      "object": "C:\\Users\\wigwo\\Documents\\Codex\\2026-10-03\\de\\work\\sonic-adventure\\jp-native-sound-placement-v4\\game_sdk.obj",
+      "sha256": "4393d1c9f8bafc2a0de9b88ebd52ce517b40771b60bc79b8f0585ba4faea4b07"
+    }
+  ],
+  "next_action": "Unify actual frame/stage-service stage storage, then rerun nondefault menu and cleanup verification.",
+  "recommended_model": "Sol Max",
+  "goal_paused": false
+}

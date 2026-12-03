@@ -54,6 +54,9 @@ class MovieAudioClock:
         return info.consumed / SAMPLE_RATE
 
     def summary(self):
+        info = self.audio.info()
         return dict(self.audio.summary(), source_ended=self.ended,
+                    silence_frames=info.silence, device_clock_position=info.clock_position,
+                    device_clock_frequency=info.clock_frequency,
                     silent_tail_started=self.tail_start is not None,
                     maximum_queue_frames=self.maximum_queue)

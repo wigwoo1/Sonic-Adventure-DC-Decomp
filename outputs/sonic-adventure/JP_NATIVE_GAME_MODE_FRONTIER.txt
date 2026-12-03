@@ -152,3 +152,167 @@ The source extraction and object remain private. Runtime execution and
 linking are pending. The import inventory covers the compiled object and
 the recorded baseline's direct DLL paths. Sol High suits the next native
 integration milestone.
+
+Latest menu entry frontier: audit_native_menu_entry.py compiles the unchanged
+original menu_begin and checks exports from the current boot/current-upload
+baseline. Twelve of 17 imports have exported providers. Missing are
+demo_event_ended, download_reset, draw_off, hud_hidden and story_disable.
+Provider presence is not ABI/ownership or runtime qualification.
+Evidence: analysis/jp_native_menu_entry_frontier.json.
+
+The original download_reset now compiles and links in a private isolated
+mission-state owner. All ten mission fields were seeded nondefault, including
+MISSION_RUNNING, then reset to the original zero values and ring cost 50.
+Repeated reset also passed (23 checks). Original static storage declarations
+and reset body are retained, with an export annotation and diagnostic seed/
+readback accessors. This DLL is not linked into the game runtime. Future
+mission routines must share that storage instead of acquiring duplicate state.
+Evidence: analysis/jp_native_download_reset_nondefault_verification.json.
+The first diagnostic run did not seed the mission enum nondefault; that older
+evidence is preserved separately and is superseded by the nondefault run.
+
+Story switch recovery: build_native_story_switch.py verifies pinned progress.c
+and builds the original story_enable, story_disable and story_is_enabled with
+their one original static flag. Six native observations passed: initially
+enabled, disable, repeated disable, enable, repeated enable, disable. Only
+export annotations are added to the three original function bodies.
+Evidence: analysis/jp_native_story_switch_verification.json. The private DLL is
+not yet linked to menu_begin or other game story routines. Later story routines
+must join the same owner; compiling a second static flag would be incorrect.
+
+Shared-state audit found draw_off in the existing presentation objects,
+including present_real_fog.obj and later presentation variants. It is absent
+from the menu audit's exported providers. Reuse/export its actual current
+presentation owner rather than defining a second draw_off in menu code.
+demo_event_ended and hud_hidden still need their ownership established before
+menu_begin can be linked and qualified in the real game runtime.
+
+Menu integration build prepared: build_native_menu_entry.py reuses the link
+command whose presentation DLL hash exactly matches the current baseline,
+exports that owner's draw_off, marks menu's draw_off as imported, and adds the
+original menu/story/mission routines to a new frame DLL. Existing builds are
+preserved. demo_event_ended (int) and hud_hidden (Sint8) receive shared storage
+in the new menu translation unit; runtime ownership is not yet qualified.
+
+Two build attempts failed before a combined runtime was produced: the first
+exceeded the Windows command-length limit, and the second used Windows command
+quoting inside a GNU-style Clang response file, stripping path backslashes.
+The response writer now quotes and escapes every argument for Clang. This
+correction has not been built or runtime-tested. Per the two-attempt rule,
+Sol Very High is recommended before another build attempt. Whole project
+remains approximately 10%; the goal remains active.
+
+Pre-build provenance review: the prepared builder now regenerates all three
+menu/story/mission translation units directly from four pinned upstream files.
+It no longer consumes the previously generated mission diagnostic source or
+the isolated story object without verifying their origins. Shared menu fields
+are extracted from their original declarations. No mission test-seeding export
+is included in the production candidate. Six source-generation/parse checks
+passed without invoking a compiler or linker. Build/runtime verification and
+the recommended model switch remain pending. See
+analysis/jp_native_menu_entry_provenance_review.json.
+
+After confirmed switch to Sol Very High: response-file quoting passed and
+menu entry linked in jp-native-menu-entry-v4. The actual existing fade-cover
+and stage-selection import libraries were added to the frame link. Original
+menu code executed after real boot/logo and reset demo/recording/HUD/drawing/
+story-delay fields and the shared story switch. Runtime qualification failed:
+the frame DLL and stage-service DLL resolve stage_current to different
+addresses. Their initial zero values had hidden this split ownership.
+
+First runtime attempt inspected act_current through the frame DLL, where it
+is not exported. The second used the stage service's original getter and
+then explicitly compared shared-stage addresses, exposing the real ownership
+defect. No third runtime attempt was made. Sol Max is recommended under the
+two-attempt rule. Repair the existing shared-stage owners before claiming
+menu transition or normal cleanup verified. The previous working build is
+preserved, and the project goal remains active.
+Evidence: analysis/jp_native_menu_entry_link.json and
+analysis/jp_native_menu_entry_runtime_ownership_failure.json.
+
+Resolved with confirmed Sol Max switch: repair_native_stage_owner.py retains
+the frame's stage_current as its sole owner. The original stage helper
+translation unit now imports it; the stage-service export forwards to the
+frame field. act_current retains its stage-service owner and is forwarded
+through the frame DLL. Six original stage helper bodies remain byte-for-byte
+unchanged. A private runtime bundle selects one revision per DLL name. The
+sound_SDK_DLL and game_sound_DLL manifest aliases both select the repaired
+library; a first bundle preflight exposed and corrected that alias mismatch
+before native initialization.
+
+verify_native_menu_entry.py now provides a reusable local test with explicit
+--workspace, --build, --track, --assets, --transition and --output paths.
+Use work/sonic-adventure/jp-native-stage-owner-v2 as --build, the locally
+combined assets as --assets, and the existing boot_transition.dll as
+--transition. The output directory must be new. Retail data remains private.
+
+Native checks now verify identical stage/act addresses across both DLLs,
+nonzero stage helper writes visible through frame exports, frame writes
+visible through the original getter, original previous-stage/act behavior,
+menu reset output, repeated menu entry, subsequent native presentation,
+exact selected module paths, valid save records, and full normal cleanup.
+Evidence: analysis/jp_native_menu_entry_shared_stage_verification.json.
+The original dispatcher, advertise overlay and interactive menu remain
+unintegrated. This result qualifies menu initialization and shared state,
+not a playable menu or complete game. Whole-project estimate remains 10%.
+Sol High is suitable again for the next integration task; the goal is active.
+
+Native movie entry now exists as a provider-backed adaptation of the original
+movie_play shell, with the original loader_poll_drive callback preserved.
+See JP_NATIVE_MOVIE_ENTRY.txt and its 74-check runtime report. Both complete
+opening movies play in the existing game window before verified menu entry
+and cleanup. This does not yet execute original game_mode_step.
+Current exact export coverage is 23/46 original dispatcher imports, with
+23 absent. The count describes linking dependencies, not port completion.
+Next dependencies include fade_draw_cover/play_time_count and the texture
+reset family; native advertise/summary overlay contracts also remain pending.
+
+Embedded movie Start now reads the existing frame-owned input backend without
+reinitializing or shutting it down. Full natural playback and four embedded
+skip/controller-selection cases pass in the 102-check native runtime suite,
+followed by original menu entry and cleanup. See JP_NATIVE_MOVIE_ENTRY.txt.
+The original dispatcher is still not linked/executed in this harness.
+
+Dispatcher tail recovery: build_native_dispatcher_tail.py now adds the original
+play_time_count to the existing frame owner and fade_draw_cover to the existing
+logo/fade-cover owner. Their original bodies remain unchanged. The original
+fullscreen quad data is read from the hash-verified Japanese executable using
+pinned symbol addresses; pointers are relocated to native arrays. Generated
+source/data and combined libraries stay private.
+
+verify_native_menu_entry.py --dispatcher-tail exercises the new functions
+after original boot/logo. Shared time increments of 0,1,2,4 pass. Zero-alpha
+cover leaves the rendered frame unchanged. The opaque cover matches an
+independent captured-fog-state oracle at all 307,200 framebuffer pixels,
+then original menu initialization and normal shutdown pass.
+
+Two initial drawing checks needed correction: post-flip swap-chain contents
+are not the completed job, and raw RGB expectations ignored inherited fog.
+After the confirmed Astra Low switch, the captured job showed uniform
+(24,46,68,255) from input (23,45,67,255). Captured table fog factor 1/255 toward
+white predicts that output exactly. The final test reads before flip and
+derives expected color from immutable captured state; no tolerance was added
+and no rendering behavior was changed to satisfy the test.
+Evidence: analysis/jp_native_dispatcher_tail_runtime_verification.json.
+Use work/sonic-adventure/jp-native-dispatcher-tail-v1 as the new private baseline.
+Full game_mode_step and interactive menu remain pending. Sol High is suitable
+again for the next integration task; the goal remains active at about 10%.
+
+Next texture-reset audit: character release must use the existing checked
+character owner after retiring the game's reference, not expose its raw
+original release. Regular loading/release must share their arrays and correct
+the original non-advancing extra-list pointer. Native njExitTexture must retain
+its record-table owner while releasing surfaces and caches, including mixed
+LOADED|CACHED records that the original equality test can miss. Preserve PVM,
+print, in-flight frame and active memory/asset lifetime guards. Do not replace
+this reset with complete texture-owner shutdown.
+
+Character-reset boundary qualified in the actual boot/logo/menu harness.
+Use verify_native_menu_entry.py --character-reset --dispatcher-tail with the
+current dispatcher-tail baseline. The 113-check run protects the game reference,
+adds a second Sonic consumer, retires only the game reference, bulk releases,
+repeats reset, reloads real Sonic textures, releases them and completes original
+menu initialization and parent shutdown. Existing compiled owners are unchanged.
+Evidence: analysis/jp_native_character_reset_boundary_verification.json.
+This does not qualify regular texture teardown, njExitTexture or arbitrary
+in-flight gameplay retirement; those remain next. Whole-project estimate 10%.

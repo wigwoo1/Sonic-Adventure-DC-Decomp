@@ -1,0 +1,81 @@
+Native movie entry integration
+
+Whole-project completion remains approximately 10%. This is an incomplete
+native research runtime, not a playable PC port.
+
+build_native_movie_entry.py uses the verified private stage-owner-v2 baseline.
+It builds the original movie_play shell with three explicit adaptations:
+the native frame_wait replaces njWaitVSync; the SH-4 MOVIE.BIN load and cache
+operations become a checked host-provider callback; shared movie_request,
+loader_error_flag and card_saving fields import their existing owners.
+The original loader_poll_drive body is retained unchanged. Stream destruction,
+black border/background setup, temporary drive-poll vsync callback, model
+reset, normal frame callback restoration and movie-request reset retain their
+original order. Generated source and combined DLLs remain private.
+
+The authored native interface is native/jp_native_movie.h. jp_movie_bind sets
+a creator-thread callback whose lifetime lasts through explicit unbinding.
+jp_movie_play_checked returns service status separately from the game's movie
+result and requires a live ready/delegated System owner. Foreign-thread and
+recursive calls are rejected. Provider errors still pass through the original
+shell restoration before returning failure. The legacy movie_play ABI exits
+with status 74 on service failure, so the original dispatcher cannot mistake
+a failed provider for completed playback. The callback must retain its game,
+System and rendering parents while active.
+
+host_movie_entry.NativeMovieEntry connects that native interface to the host
+opening-list player and borrows the actual game window. Its production
+default enables audio; verification mutes only this audio session. Only the
+opening list is currently implemented by this host provider. Other lists
+return an explicit provider failure. Full original game_mode_step integration,
+other movie lists, credits drawing, skip-volume attenuation and physical
+audio/video synchronization remain pending.
+
+Run native verification through verify_native_menu_entry.py with its existing
+local build/track/assets/transition arguments plus --movie-config LOCAL_JSON.
+That JSON has local path fields upstream, assets, decoder, audio and fades.
+Use the movie-entry build as --build; retail files and dependency binaries
+are local-only. The verifier exercises failure/reentry/thread behavior, both
+complete opening movies, original menu entry and normal cleanup.
+
+analysis/jp_native_dispatcher_after_movie_inventory.json records actual
+export availability: 23 of the original dispatcher's 46 imports are present.
+This count is not a count of decompiled routines or a port-completion metric.
+Exports alone do not qualify ABI, shared ownership or runtime behavior.
+The next reusable dispatcher families are its unconditional fade/time tail
+and the texture release/reset family needed by the MOVIE-to-MENU branch.
+Fixed SH-4 ADVERTISE/SUMMARY entry tables still need native overlay contracts.
+
+Verified current run: analysis/jp_native_movie_entry_runtime_verification.json
+records 74 passing checks after real boot and logo. The checked native movie
+shell called the host provider, presented all 200 and 3,257 opening frames,
+drained both PCM streams, restored normal frame/model state sufficiently for
+subsequent menu initialization/presentation and full normal cleanup. The
+movies took 6.69 and 108.68 seconds, with zero late frames in this run.
+Foreign-thread and recursive playback/unbind attempts were rejected. A failed
+callback preserved the caller's result, reset shared movie_request, and left
+the native owner idle. A separate process verified legacy failure exit 74.
+
+Latest embedded input integration: NativeMovieEntry now borrows the actual
+frame-owned System input backend through WindowsInput.borrow. It never
+configures, initializes or shuts down that owner. One pre-loop input poll
+consumes an already-held Start edge, then each displayed movie frame polls
+once. Input is not polled in timing waits. The first connected controller
+across A-D is selected, matching the original movie's compacted pad ordering.
+Each movie borrows the same input view; no competing session is started.
+
+The full native boot/logo/movie/menu/cleanup regression now passes 102 checks.
+Both complete movies retained zero late frames in this run. Four embedded
+skip cases verify early A (47 frames), B-only (76 frames), held-at-entry then
+release/repress (76), and A-before-B controller priority (76). Each reports
+one press edge, prevents the second movie, preserves cumulative native input
+polls and leaves game input usable afterward. Physical keyboard/controller
+operation was not manually exercised. Both standalone owned-input skip
+regressions also passed after the borrowing refactor.
+
+Enable these additional verifier cases with "verify_skip": true in the local
+movie-config JSON. Evidence:
+analysis/jp_native_movie_borrowed_input_verification.json and
+analysis/host_movie_owned_input_regression.json.
+Skip-volume attenuation, the original quit combination, complete dispatcher
+and interactive menu remain pending. Whole-project completion remains 10%.
