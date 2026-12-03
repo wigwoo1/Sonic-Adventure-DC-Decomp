@@ -1,5 +1,5 @@
 """Extend the original shared camera owner with real placement/easing bodies."""
-import argparse,copy,hashlib,json,re,shutil,subprocess
+import argparse,copy,hashlib,json,re,shutil,struct,subprocess
 from pathlib import Path
 from build_native_texture_runtime import function
 from build_native_renderer_object_v3 import coff_symbols
@@ -32,6 +32,24 @@ def main():
     for p in ('src/camera/camera.c','src/system/util.h','sdk/runtime/atan2f.c','sdk/runtime/_i_atn2s.c'):
         raw=(u/p).read_bytes();assert raw==subprocess.check_output(['git','-C',str(u),'show',PIN+':'+p]);original[p]=raw
     raw=original['src/camera/camera.c'];bodies={n:function(raw,n) for n in names}
+    binary=Path(b['shadow_build']['original_binary']);assert sha(binary)==b['shadow_build']['original_binary_sha256'];image=binary.read_bytes()
+    fused={0x8c01b59a:0xf2fe,0x8c01b62a:0xfc3e,0x8c01b640:0xfc3e,
+           0x8c01c856:0xf13e,0x8c01c86c:0xf13e,0x8c01c884:0xf13e}
+    for at,op in fused.items():assert struct.unpack_from('<H',image,at-0x8c010000)[0]==op
+    # Original instruction traces establish which product is fused. Merely
+    # disabling host contraction would round these expressions twice.
+    adapted_bodies=dict(bodies)
+    for axis,trig in (('x','njSin'),('z','njCos')):
+        before=('camera_state->target.'+axis+' + (across * '+trig+'(camera_state->ang_y))').encode()
+        after=('jp_camera_fmac(across, '+trig+'(camera_state->ang_y), camera_state->target.'+axis+')').encode()
+        assert adapted_bodies['camera_place_from_target'].count(before)==1
+        adapted_bodies['camera_place_from_target']=adapted_bodies['camera_place_from_target'].replace(before,after)
+    before=b'(dx * dx) + (dz * dz)';assert adapted_bodies['camera_place_look_at'].count(before)==1
+    adapted_bodies['camera_place_look_at']=adapted_bodies['camera_place_look_at'].replace(before,b'jp_camera_fmac(dx, dx, (dz * dz))')
+    for axis in ('x','y','z'):
+        pattern=(rb'from->'+axis.encode()+rb' \+ \(\(pos->'+axis.encode()+rb' - from->'+axis.encode()+rb'\) \* \(Float\)\(EASE_STEPS - camera_ease_left\) \*\s*\(1.0F / EASE_STEPS\)\)')
+        replacement=('jp_camera_fmac((1.0F / EASE_STEPS), ((pos->'+axis+' - from->'+axis+') * (Float)(EASE_STEPS - camera_ease_left)), from->'+axis+')').encode()
+        adapted_bodies['camera_ease'],count=re.subn(pattern,lambda _:replacement,adapted_bodies['camera_ease']);assert count==1
     ease=re.search(rb'^#define EASE_STEPS [^\r\n]+',raw,re.M).group()
     counter=re.search(rb'^static Sint32 camera_ease_left = [^\r\n]+;',raw,re.M).group()
     assert ease==b'#define EASE_STEPS 30' and counter==b'static Sint32 camera_ease_left = 0;'
@@ -44,9 +62,10 @@ def main():
 float jp_sdk_motion_from_int(int32_t);
 int32_t jp_sdk_motion_to_int(float);
 float jp_camera_atan2(float,float);
+float jp_camera_fmac(float,float,float);
 #define atan2f jp_camera_atan2
 #undef ANGLE_PER_RADIAN
-'''+b'#define ANGLE_PER_RADIAN '+radians+b'F\n'+ease+b'\n'+counter+b'\n'+b'\n'.join(bodies.values())
+'''+b'#define ANGLE_PER_RADIAN '+radians+b'F\n'+ease+b'\n'+counter+b'\n'+b'\n'.join(adapted_bodies.values())
     d.mkdir();bundle=d/'runtime-bundle';shutil.copytree(Path(b['frames_DLL']).parent,bundle);commands=[]
     sdk=b['event_queues_build']['compile_commands'][0];sdk=sdk[:sdk.index('-c')];sdk+=['-Wno-missing-braces']
     def run(cmd,label):
@@ -79,6 +98,8 @@ float jp_camera_atan2(float,float);
         replaced_objects_sha256={str(old):all_objects[str(old)]},new_objects_sha256={str(obj):sha(obj),str(wrapper_obj):sha(wrapper_obj)},functions=names,
         original_source_sha256={p:hashlib.sha256(v).hexdigest() for p,v in original.items()},
         original_bodies_sha256={n:hashlib.sha256(v).hexdigest() for n,v in bodies.items()},previous_camera_owner_source_sha256=sha(old_source),
+        original_binary_sha256=sha(binary),original_fused_instruction_words={hex(at):hex(op) for at,op in fused.items()},
+        adapted_bodies_sha256={n:hashlib.sha256(v).hexdigest() for n,v in adapted_bodies.items()},
         arithmetic_rewrite=arithmetic,cast_rewrite=casts,LLVM_sha256=sha(ir),
         generated_source_sha256={p.name:sha(p) for p in (src,flat,rz,final)},
         single_original_camera_state_owner=True,production_easing_counter_initial_zero_preserved=True,

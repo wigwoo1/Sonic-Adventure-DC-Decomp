@@ -1,0 +1,105 @@
+Verified original camera placement, control and easing, 2026-12-03
+
+VERIFIED bounded milestone; full project PARTIALLY VERIFIED at approximately
+10% of weighted milestones. The goal remains active. Japanese matching and
+Dreamcast GCC source baselines remain preserved and verified. Full native
+gameplay, localization and later platforms remain unfinished.
+
+Six original camera helpers are qualified in the existing shared camera owner:
+camera_place_at_angles, camera_place_look_at, camera_place_from_target,
+camera_adjust_is_c, camera_set_type and camera_ease. The original camera global
+records and private control/adjust pointers still have one owner. The old
+camera-owner source is an exact prefix of the extended external translation
+unit. 260 existing objects remain byte-for-byte unchanged; the camera owner is
+replaced and one authored numeric adapter is added. All prior objects, source
+snapshots and failed comparison evidence remain preserved.
+
+The original-instruction comparison passed 24,007 checks / 5,360 complete calls:
+  atan2f: 2,336; each of the three placement helpers: 256;
+  camera_set_type: 520; camera_adjust_is_c: 512; camera_ease: 1,224.
+Both floating banks are exercised. Test cases cover equal camera/target points,
+signed zeros, random finite positions and angles, the entire signed-byte adjust
+range, truncating type stores, sequential easing/countdown, aliased and partly
+overlapping point buffers, whole translated task records and memory guards.
+All borrowed camera records, SDK errno and the private counter are restored.
+The execution uses the existing fixed single RZ/DN1 instruction-model service,
+without game-function hooks. No new Dreamcast hardware measurement is claimed.
+
+Exact numerical fixes
+
+The prior Windows atan2f fallback disagreed with the original SDK for a camera
+looking at its own position. The new scoped jp_camera_atan2 wrapper delegates
+to the existing qualified jp_pad_atan2 value provider and reports SDK errors
+through the existing single jp_sdk_math_errno owner. Its complete original
+value/error chain passed all 2,336 direct cases before placement qualification.
+Other event/module consumers still using host atan2f are not migrated here.
+
+The remaining prior failure was a one-bit difference in position.z, not y as
+the earlier WIP handoff said. Complete original instruction traces prove six
+fused operations at the following addresses/words:
+  0x8c01b59a f2fe: look-at squares dx in the fused product, adding rounded dz^2;
+  0x8c01b62a fc3e, 0x8c01b640 fc3e: target placement's X/Z final sums;
+  0x8c01c856 f13e, 0x8c01c86c f13e, 0x8c01c884 f13e: easing's X/Y/Z final sums.
+The target placement's Y operation remains a separate multiply then subtract,
+as the original trace shows. Easing first rounds the difference times the
+integer countdown share; it then fuses multiplication by the reciprocal with
+the original source coordinate. The traced reciprocal is 0x3d088888.
+
+The builder checks all six instruction words in the hash-checked original
+executable before adapting the corresponding expressions. A float-shaped
+jp_camera_fmac bridge uses the already qualified word-valued fused RZ service.
+It does not rely on the host compiler's optional contraction or a tolerance.
+The remaining 18 scalar operators and five explicit conversions use the
+existing services. LLVM checks for both the extended owner and new numeric
+adapter find no residual native FP arithmetic/comparison/conversion operators.
+The original easing counter's initial zero and lack of a production reset are
+preserved. Only test seed/restore accessors manipulate it for comparisons.
+
+Updated runtime evidence
+
+The actual initialized-game suite passes all 5,370 checks. Original manager
+overrides, event camera, actual task cleanup and shared-owner restoration remain
+covered by that suite. The camera/light regression passes 7,171 checks / 768
+complete original calls. All six Sonic actor and camera-view GPU captures match
+the previously verified baseline byte-for-byte. These show the existing actor
+diagnostic scene, not a fully running stage or production camera-task startup.
+
+The full 96-body camera-mode family is recompiled against the actual new
+camera_placement_build.command recipe. The ordinary native linker, with its
+error limit disabled, now reports 13 unresolved real providers, down from 19:
+boss_work; camera_push_out; camera_sweep_hits; chaos7_camera_entry;
+e101_r_camera_step; eggmobile3_camera_step; path_get_distance; path_sample;
+player_turn_to_world; polygon_cast_ray; shooting_camera_follow;
+shooting_camera_swing; world_sweep_all_hit.
+No stubs or unresolved-symbol bypass are introduced. The full mode family is
+still unlinked and not behavior-qualified. Its other fused operations/math
+dependencies and shipped literals still need comparison. Stage camera-layout
+data still contains Dreamcast fixed addresses awaiting native loader mapping.
+
+Current private baseline:
+work/sonic-adventure/jp-native-camera-placement-v4/build_verification.json
+CURRENT link recipe: camera_placement_build.command. Older inherited recipes
+omit or replace the wrong camera owner; use the current recipe for new work.
+Current full-family compile: jp-native-camera-family-v7.
+Current full-family dependency audit: jp-native-camera-family-link-audit-v5.
+Complete public qualification: analysis/jp_native_camera_placement_verification.json.
+
+To reproduce from the workspace root (new output directories required):
+python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_placement.py --workspace . --baseline work/sonic-adventure/jp-native-camera-support-v1 --output work/sonic-adventure/CAMERA_PLACEMENT
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_camera_placement.py --workspace . --build work/sonic-adventure/CAMERA_PLACEMENT --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --numeric-dll work/sonic-adventure/build/sh4_vector_numeric.dll --output work/sonic-adventure/CAMERA_PLACEMENT/original-comparison
+The existing private Japanese executable and established native dependencies
+are needed. Full initialized-game regression additionally needs your own track
+and extracted assets. qualify_native_camera_placement.py cross-checks completed
+comparison/runtime/link reports, source and object hashes, single providers,
+the unchanged old owner prefix, numeric-adapter LLVM and all six captures.
+
+Authored source/workflows, hashes and documentation are published. Original
+game bodies, generated camera data, retail assets, combined game DLLs and
+derived screenshots stay private. Eligible authored support-build artifacts
+are unchanged, so the existing incomplete research prerelease is retained.
+There is still no playable full-game release.
+
+Next: recover real camera collision/path/loader dependencies and qualify full
+camera-task startup. The difficult numerical fix is complete; Sol High is
+suitable for the next integration task. Luna Low suits routine documentation
+and report checks. The goal need not be paused for a model change.
