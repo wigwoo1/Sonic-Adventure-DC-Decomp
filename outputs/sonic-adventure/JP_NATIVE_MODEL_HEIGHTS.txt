@@ -1,0 +1,81 @@
+Original model-height lookup for camera water tint (2026-12-03)
+
+Status: VERIFIED height-query milestone; PARTIALLY VERIFIED whole project.
+Estimated whole-project completion remains about 10%; goal active. Japanese
+matching/GCC Dreamcast source baselines remain verified. Playable native PC
+gameplay, English integration and the later platforms remain unfinished.
+
+The original polygon_find_model_heights now links with its three original
+strip helpers and triangle_normal. It finds the nearest triangle surface above
+and below a point in an object's own model. Camera underwater tint needs this
+query to find water. All four supported mesh kinds, the source winding rules,
+translation/rotation/scale paths and original surface-angle calculation remain.
+Helpers use local strip/model storage; no collision pools or mesh owners are
+duplicated. The native pointer-bearing object/model/mesh inputs are mapped
+explicitly to the original 32-bit layouts for differential testing.
+
+The height query needs exact SDK asinf behavior. That value chain already
+existed privately inside the authored camera-math implementation for acos.
+The new build recompiles that same unchanged source with a small appended
+asin boundary and replaces its previous object. It keeps one SDK errno owner,
+one copy of the numeric tables and the existing scalar/square-root services.
+The old source, object, proofs and builds are preserved. All other existing
+linked objects retain their hashes. The original SHC pool words supply the
+folded normal-height threshold and angle-per-radian factor.
+
+Verification
+------------
+47,805 checks pass on the updated combined Frame:
+* 768 complete original polygon_find_model_heights calls: triangles, quads,
+  N polygons and triangle strips; unit, translated, fully transformed and
+  scaled objects; ordinary/edge/outside points, reversed winding, above/below
+  surfaces, vertical/tiny triangles and empty models/meshsets.
+* 4,144 complete original asinf calls, including SDK errno reporting.
+* 4,144 complete original acosf calls after recompiling the shared owner.
+* 2,072 retained square-root service results checked independently.
+
+Both floating banks are exercised. Complete 76-byte query records and their
+guards are compared, including untouched fields. Borrowed native/original
+points, meshsets, model/object records and index buffers remain unchanged.
+The genuine matrix stack, current/base pointers, depth, live matrix and guards
+are restored. The query finds a surface in 600 cases and none in 168. All three
+actual strip helper paths, normal normalization and the SDK math entries are
+observed in the original execution.
+
+The reference runs the pinned Japanese image without game-function hooks,
+using the existing instruction/numeric model. This is model differential
+evidence, not new physical-console testing or a proof of all possible model
+data. The original oversized-strip warning/cap path is retained but not tested
+here; invalid indices/pointers are outside the qualification domain. These
+geometry tests do not render a game view or produce a gameplay screenshot.
+
+Same-Frame regressions pass: dispatcher 426; E101 2,711; Egg Viper 13,882;
+Sky Chase 959; initializer 530 checks/19 cases. Expected failure-child exit 73
+passes its test. Earlier plane/shape/tracking/screen proofs remain preserved;
+those suites were not rerun in this milestone. The shared asin/acos/sqrt owner
+is explicitly requalified above; callback regressions pass on the updated Frame.
+
+Current private candidate: jp-native-model-heights-v3/runtime-bundle.
+Use its runtime-link.rsp next; it deliberately replaces camera_math.obj while
+retaining the complete camera family, dispatcher and qualified collision shapes.
+Full scheduled-camera audit: jp-native-camera-task-v9. Its only unresolved
+provider is njDrawLine2D. The task itself still has not linked or executed.
+Next recover real line packet generation, then qualify the original camera
+create/step/draw/destroy path with actual owners and water-tint behavior.
+
+Whole-call proof: jp-native-model-heights-verify-v2. Initializer metadata:
+jp-native-model-heights-parent-v1. Public evidence index:
+analysis/jp_native_model_heights_verification.json.
+
+Reproduce from the workspace root with fresh output directory names:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_model_heights.py --workspace . --baseline work/sonic-adventure/jp-native-camera-shapes-v1 --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --output work/sonic-adventure/NEW_HEIGHT_BUILD
+python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_task.py --workspace . --baseline work/sonic-adventure/NEW_HEIGHT_BUILD --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --output work/sonic-adventure/NEW_TASK_AUDIT
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_model_heights.py --workspace . --build work/sonic-adventure/NEW_HEIGHT_BUILD --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --numeric-dll work/sonic-adventure/build/sh4_vector_numeric.dll --task-audit work/sonic-adventure/NEW_TASK_AUDIT --output work/sonic-adventure/NEW_HEIGHT_PROOF
+Run existing dispatcher/E101/Egg/Sky verifiers on NEW_HEIGHT_BUILD. Prepare
+initializer metadata with the receipt-chain adapter before the init suite.
+
+Sol High suits original line-renderer/task integration. Luna Low suits routine
+documentation/publication. Only authored tools, the math extension/layout test,
+docs and receipts are public. Generated external source, combined game/SDK DLLs
+and all retail inputs/assets stay private. Public research builds remain
+incomplete and unplayable.
