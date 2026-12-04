@@ -37,6 +37,10 @@ def main():
     bodies['camera_draw_tint']=bodies['camera_draw_tint'].replace(old,b'(Sint16)jp_sdk_motion_to_int(screen.y)')
     assert bodies['camera_draw_tint'].count(b'(Float)y')==2
     bodies['camera_draw_tint']=bodies['camera_draw_tint'].replace(b'(Float)y',b'(Float)(int)y')
+    # SDK n counts separate lines in DRAW_NORMAL mode. The original tint
+    # supplies two points/colors, so requesting two lines reads off the arrays.
+    old=b'njDrawLine2D(&polygon, 2, -2.0F, NJD_TRANSPARENT);';assert bodies['camera_draw_tint'].count(old)==1
+    bodies['camera_draw_tint']=bodies['camera_draw_tint'].replace(old,b'njDrawLine2D(&polygon, 1, -2.0F, NJD_TRANSPARENT);')
     macros=raw[raw.index(b'#define PERSPECTIVE '):raw.index(b'struct camera_place camera_place;')]
     macros+=raw[raw.index(b'#define SAVE_SLOT'):raw.index(b'/* run the mode of the act\'s first collision')]
     macros+=raw[raw.index(b'#define PLAYER_INSIDE'):raw.index(b'/* at CAMERA_LEVEL_AREA')]
@@ -89,6 +93,11 @@ static struct task_work *const camera_last=&camera_last_record;
         if p.name!='jp_native_frames.dll':shutil.copy2(p,bundle/p.name)
     link.insert(link.index('-o'),str(obj));link[link.index('-o')+1]=str(bundle/'jp_native_frames.dll')
     for n in sorted(defined):link+=['-Xlinker','/export:'+n]
+    # Test observations use the existing world owner. Export its counters
+    # in this private research DLL; never create duplicate world state.
+    observations=['world_count']
+    assert set(observations)<=providers
+    for n in observations:link+=['-Xlinker','/export:'+n+',DATA']
     rsp=d/'runtime-link.rsp';rsp.write_text('\n'.join(json.dumps(v) for v in link[1:]))
     p=subprocess.run([link[0],'@'+str(rsp)],capture_output=True);(d/'link.stderr').write_bytes(p.stderr)
     commands.append(dict(command=[link[0],'@'+str(rsp)],exit_code=p.returncode,diagnostic_bytes=len(p.stderr)))
@@ -105,7 +114,8 @@ static struct task_work *const camera_last=&camera_last_record;
         original_binary_sha256=sha(binary),tint_colors_address=hex(tint_address),tint_colors_sha256=sha(tint),
         generated_source_sha256={p.name:sha(p) for p in (src,flat,rz,cast,final,ir)},object_sha256=sha(obj),kept_objects_sha256=kept,
         arithmetic_rewrite=arithmetic,cast_rewrite=casts,implicit_conversion_rewrite=implicit,commands=commands,
-        runtime_verified=False,private_only=True,playable=False,overall_completion_percent=10)
+        observation_data_exports=observations,runtime_verified=False,private_only=True,playable=False,overall_completion_percent=10)
+    report['native_tint_line_count_repair']=dict(original_lines=2,native_lines=1,available_points=2,original_source_unchanged=True)
     if not missing:report.update(frames_DLL=str(bundle/'jp_native_frames.dll'),frames_DLL_sha256=sha(bundle/'jp_native_frames.dll'))
     (d/'verification.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(dict(status=report['status'],missing=missing)))
 

@@ -1,0 +1,84 @@
+Scheduled native camera and original line renderer (2026-12-03)
+
+Status: VERIFIED scoped integration milestone; PARTIALLY VERIFIED project.
+Whole-project estimate remains about 10%; goal active. Japanese matching and
+GCC Dreamcast source baselines remain verified. Native gameplay, English
+integration and later platforms remain unfinished. This is not a playable port.
+
+The complete original scheduled-camera closure now links for the first time.
+It compiles 22 original bodies and reuses the three already qualified shape
+predicates. It retains existing shared camera/player/stage/world/SDK owners,
+the original mode and adjust tables and original task callbacks. It also links
+the complete original eleven-body njDrawLine2D producer with the existing native
+graphics queue. The former missing-provider list is empty.
+
+Line rendering uses original paired, fan and connected line rules, with or
+without texture, and opaque/translucent headers. It preserves SH-4 arithmetic
+and UV conversion through existing qualified numeric services. The whole
+packet bound is reserved before writing; invalid native callers emit nothing,
+and queue-budget rejection occurs before reading their point arrays. Only
+undefined vertex words are cleared, and prior appended packets are preserved.
+
+One original camera bug is repaired in the generated native derivative:
+camera_draw_tint supplies two points/colors but requests two separate lines
+in DRAW_NORMAL mode, which reads beyond those arrays. It now requests one
+line. The original external source and prior proofs/builds remain unchanged.
+The original tint's other regional/gameplay quirks are retained, including
+its below-water selection behavior. This change is not a broad camera rewrite.
+
+Verification on the final combined Frame
+---------------------------------------
+Line packet proof: 93,736 checks and 648 complete original njDrawLine2D calls,
+comparing 61,848 defined packet words. Both floating banks, all three joining
+modes, texture/transparency combinations, zero-length segments, exceptional
+priorities, arbitrary colors/UVs and appended draws are covered. All eleven
+original bodies are observed without game-function hooks. Complete input
+records/guards and header state remain intact. Eleven native invalid-caller
+cases and a preflight budget failure are separately verified. This is software
+instruction-model evidence, not new console measurements or GPU validation.
+
+Camera task proof: 712 checks. The real heap and scheduler execute camera_create,
+INIT, START, 73 RUN steps, draw callbacks, a change to a second act and destruction.
+The real fixed-mode/adjust callbacks, tracking, view/light, world collector,
+model-height query, projection and SDK packet writers run. Stationary settling
+and the adjustment's 60-step gate are checked. Camera work returns to the heap,
+the scheduler link retires, camera_work clears, layout borrowers clear and the
+matrix stack remains balanced. Four actual water-tint calls each emit exactly
+one line and one four-vertex quad (320 bytes), with the supplied line colors.
+The dry-box flag is consumed and suppresses the tint.
+
+That task test uses bounded authored player/layout/water fixtures. It does not
+load an actual retail stage or start a playable character. Production callbacks
+are not replaced. The water fixture uses the real world_add/collect/list path;
+its borrowed owner/model stay alive until the isolated verifier process ends.
+Production world_remove is not yet integrated/tested; no cleanup claim is made
+for that missing path. Camera cleanup is tested separately from that fixture.
+No rendered game scene or gameplay screenshot is claimed for this milestone.
+
+Same-Frame regressions pass: dispatcher 430 checks; E101 2,711; Egg Viper
+13,882; Sky Chase 959; original game_init 530 checks across 19 cases. Expected
+failure-child exit 73 passes its test. The four additional dispatcher checks
+are preserved-object hash checks, not four new behavioral cases. Older geometry
+proofs remain preserved; their complete suites were not all rerun here.
+
+Current private candidate: work/sonic-adventure/jp-native-camera-task-v12.
+Use its runtime-link.rsp for the next complete link. The receipt still states
+RUNTIME_PENDING because it is an immutable build receipt; the separate runtime
+proofs qualify this specific DLL hash. Initializer metadata is in
+jp-native-camera-task-parent-v1. Public evidence index:
+analysis/jp_native_camera_task_verification.json.
+
+Reproduce with fresh output directories from the workspace root:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_line2d.py --workspace . --baseline work/sonic-adventure/jp-native-model-heights-v3 --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --output work/sonic-adventure/NEW_LINE_BUILD
+python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_task.py --workspace . --baseline work/sonic-adventure/NEW_LINE_BUILD --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --output work/sonic-adventure/NEW_CAMERA_BUILD
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_line2d.py --workspace . --build work/sonic-adventure/NEW_CAMERA_BUILD --line-build work/sonic-adventure/NEW_LINE_BUILD --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --numeric-dll work/sonic-adventure/build/sh4_vector_numeric.dll --output work/sonic-adventure/NEW_LINE_PROOF
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_camera_task.py --workspace . --build work/sonic-adventure/NEW_CAMERA_BUILD --output work/sonic-adventure/NEW_CAMERA_PROOF
+
+Next integrate actual stage camera files with a real player startup/teardown
+cycle. Recover/qualify world_remove and its collision-mesh retirement dependency
+before claiming production world cleanup. Broaden scheduled mode/collision/
+override transitions beyond the fixed-mode fixtures and verify a rendered stage.
+Keep camera-task-v12 and all older sources/proofs/builds. Sol High suits this
+integration; Luna Low is appropriate for routine documentation/publication.
+Only authored tools, documentation and receipts are public. The generated
+external source, combined game/SDK DLL and retail inputs/assets remain private.
