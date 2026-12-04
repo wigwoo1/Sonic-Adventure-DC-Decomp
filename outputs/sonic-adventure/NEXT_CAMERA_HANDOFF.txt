@@ -1,0 +1,60 @@
+Next native camera-provider integration handoff
+
+Project milestone
+-----------------
+The Japanese HDR-0001 v1.007 matching build and the pinned GCC SH-ELF build
+are already verified. The GCC baseline is the complete 254-image build and is
+still a Dreamcast SH-4 target, not a PC executable. Its verification is recorded
+in JP_GCC_BASELINE.txt and analysis/jp_gcc_baseline_v2_verification.json.
+
+This turn found and stopped a redundant GCC toolchain bootstrap in the review
+checkout: a separate 25,580-line GCC manifest and verification already exist.
+The interrupted duplicate made no tracked-source changes. Do not restart it
+unless the verified baseline changes or an independent audit finds a problem.
+
+Native camera link state
+------------------------
+The current native Frame camera-family audit has five unresolved, real provider
+symbols after the original shared boss_work pointer was integrated:
+
+* chaos7_camera_entry — B_CHAOS7, 0x0c9003a0.
+* e101_r_camera_step — B_E101_R, 0x0c900000.
+* eggmobile3_camera_step — B_EGM3, 0x0c900160.
+* shooting_camera_follow — SHOOTING, 0x0c9001c0.
+* shooting_camera_swing — SHOOTING, 0x0c900414.
+
+These are original providers in separately loaded overlays, not missing
+decompilation. Their matching C sources are present in the pinned upstream
+checkout, and their source-to-image mappings are covered by the verified full
+Japanese matching build. Local decoded modules live under
+work/sonic-adventure/jp-camera-prs-recovery-v1; do not publish retail-derived
+module binaries or assets.
+
+First bounded integration target: chaos7_camera_entry. Its original body calls
+the private chaos7_camera_step helper in the same module source. That helper
+reads player_work[0], the shared boss_work pointer, camera_state,
+camera_boss_target_offset, and the boss module's chaos7_camera_back and
+chaos7_camera_height. It also uses atan2f and Ninja sine/cosine. The entry
+cannot be integrated correctly by adding only a function-name stub: the real
+data owners, 32-bit game structures, math behavior, and camera-mode table must
+remain coherent.
+
+Recommended next steps
+----------------------
+1. Build a private dependency map from the original module source, its config
+   symbols/splits and the exact decoded JP image. Preserve the current Frame
+   baseline and all earlier packages.
+2. Compile only the original provider closure needed for chaos7_camera_entry,
+   with explicit native data ownership and the existing SH-4 numeric services.
+   Keep it isolated until each external state owner is proven unique.
+3. Compare complete calls against the pinned original SH-4 behavior for near
+   and far player/Chaos distances, differing boss/player coordinates, varied
+   angles and both numeric register banks. Compare camera position/target and
+   all caller-visible state; test null/out-of-domain inputs separately.
+4. Rerun the actual camera-family link audit without stubs, force-unresolved
+   flags or changes to unrelated owners. Only then move to the next provider.
+
+No provider has been added by this handoff. The native game loop, real boss
+stages and playable PC build remain incomplete. Overall goal estimate remains
+about 10% on the existing weighted milestones: the Japanese source baseline is
+verified, while complete native gameplay and all later milestones remain open.
