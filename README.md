@@ -4,6 +4,15 @@ Work in progress using the complete matching Japanese Dreamcast HDR-0001 v1.007
 source as the primary development base. **There is no playable native PC port yet.**
 Overall estimate: 10% of weighted milestones, not measured code coverage.
 
+Latest camera milestone (2026-12-03): original startup, movement tracking and
+still-view adjustment helpers pass 20,763 checks, including 3,872 complete
+calls compared with the pinned Japanese executable in the instruction model.
+The new checks exposed and fixed an older vector-length rounding mismatch.
+The updated Frame also passes dispatcher419/E1012711/Egg13882/Sky959/init530
+regressions. Scheduled camera creation, collisions, tint and live gameplay
+remain unfinished. See the [camera tracking report](outputs/sonic-adventure/JP_NATIVE_CAMERA_TRACKING.txt).
+Earlier implementation notes below retain their historical verification scope.
+
 The original Japanese matching build is verified. The isolated GCC baseline also
 builds: 247 code images and seven motion-data images, with all 4,160 manifest file
 hashes checked. GCC still targets Dreamcast SH-4. A native Windows task/heap

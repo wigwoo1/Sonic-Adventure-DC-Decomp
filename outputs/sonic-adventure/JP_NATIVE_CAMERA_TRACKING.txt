@@ -1,0 +1,77 @@
+Original camera startup and movement tracking (2026-12-03)
+
+Status: VERIFIED bounded helper milestone; PARTIALLY VERIFIED whole project.
+Estimated whole-project completion remains about 10%. The Japanese matching
+and GCC Dreamcast source baselines remain verified. Playable native gameplay,
+English integration and the later platforms remain unfinished; goal active.
+
+Four original camera.c bodies now link into the complete native camera Frame:
+camera_start_at_player, camera_note_player_still, camera_measure_move and
+camera_settle_adjust. Startup uses the real Ninja matrix stack and previously
+qualified placement provider. Shared state and player work have their existing
+owners. No replacement game callbacks, new mutable records or stubs are added.
+
+The missing njSubVector SDK assembly provider is translated into native C over
+the existing binary32 subtraction service. Its six inputs are read before
+stores, preserving partially overlapping vectors. The new whole-call tests
+also exposed an older vector-length provider using ordinary host arithmetic.
+At the 0.1-unit boundary it made a different player-still decision from the
+original. The new candidate replaces that object with FIPR followed by FSQRT
+using existing RZ/DN1 numeric services. The old source, object, builds and proofs
+are preserved. Other previously linked objects retain their hashes.
+
+SHC's two fused multiply-add instructions in camera_settle_adjust and its
+folded distance threshold are retained explicitly. The 0.1 literal is taken
+from the original pool word; the angle threshold is the original integer 91.
+The builder checks the pinned image words before using these adaptations and
+audits the new camera LLVM for residual ordinary floating arithmetic.
+
+Verification
+------------
+20,763 checks pass, including 3,872 complete original SH-4 calls:
+* njSubVector: 448 calls, overlaps, signed zero, denormals, infinities and NaNs.
+* njScalor: 256 calls, including neighboring values around the movement limit.
+* camera_measure_move: 256 calls, remembered positions and borrowed work guards.
+* camera_note_player_still: 256 calls, land flags and movement-limit boundaries.
+* camera_settle_adjust: 2,592 calls, all 27 adjustments, distance and angle
+  boundaries, wraparound and all three movement/rotation axes.
+* camera_start_at_player: 64 calls, rotated player poses, complete camera state,
+  borrowed player preservation, translated work, counter resets and matrix
+  stack pointer/depth restoration.
+
+Both floating banks are exercised. The reference executes the pinned original
+image without game-function hooks, using the existing instruction/numeric
+model. This is differential model evidence, not new physical-console testing
+or a proof of all possible inputs. Complete native records, relevant original
+records and input guards are compared within each documented ABI mapping.
+
+Regressions on this same updated Frame pass: dispatcher 419; E101 2,711;
+Egg Viper 13,882; Sky Chase 959; game_init 530 checks across 19 cases.
+The initialization failure-child exit 73 is expected and passes its test.
+These are overlapping scoped checks, not routine counts or whole-game coverage.
+
+Current private candidate: work/sonic-adventure/jp-native-camera-tracking-v7.
+Use its runtime-link.rsp for the next link; it retains the full family and
+dispatcher, and deliberately replaces the old vector_length.obj.
+Whole-call proof: jp-native-camera-tracking-verify-v7/verification.json.
+Parent initializer metadata: jp-native-camera-tracking-parent-v1.
+Public evidence index: analysis/jp_native_camera_tracking_verification.json.
+
+Reproduce from the workspace root with fresh output directory names:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_tracking.py --workspace . --baseline work/sonic-adventure/jp-native-camera-dispatcher-v1 --output work/sonic-adventure/NEW_TRACKING_BUILD
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_camera_tracking.py --workspace . --build work/sonic-adventure/NEW_TRACKING_BUILD --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --numeric-dll work/sonic-adventure/build/sh4_vector_numeric.dll --output work/sonic-adventure/NEW_TRACKING_PROOF
+Run the four existing dispatcher/E101/Egg/Sky verifiers on NEW_TRACKING_BUILD.
+prepare_native_camera_extension_metadata.py verifies the extension receipt
+chain against jp-native-full-camera-parent-v1 before rerunning game_init.
+The separate initializer adapter's old command fields are historical;
+runtime-link.rsp in the latest source build is the complete next-link recipe.
+
+Next integrate camera_create and the scheduled camera_task_step closure,
+including real collision selection, underwater tint and task cleanup. These
+helpers passing does not mean the scheduled task or live stage startup works.
+No rendered game view was tested, so there is no new gameplay screenshot.
+Sol High suits that integration; Luna Low suits routine evidence/publication.
+
+Only authored adapters, translations, documentation and receipts are public.
+Generated external game source, combined game/SDK DLLs and all retail inputs
+and assets remain private. Public research builds remain incomplete/unplayable.
