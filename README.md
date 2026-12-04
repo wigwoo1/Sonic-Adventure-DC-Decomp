@@ -4,14 +4,15 @@ Work in progress using the complete matching Japanese Dreamcast HDR-0001 v1.007
 source as the primary development base. **There is no playable native PC port yet.**
 Overall estimate: 10% of weighted milestones, not measured code coverage.
 
-Latest camera milestone (2026-12-03): screen projection/material setup pass
-12,064 checks against 1,792 complete original calls in the instruction model.
-The complete 25-body scheduled camera closure compiles, with four real
-providers still required before it can link/run. The updated Frame passes
-tracking20766/dispatcher422/E1012711/Egg13882/Sky959/init530 regressions.
-Scheduled camera startup and live gameplay remain unfinished. See the
-[camera screen/task report](outputs/sonic-adventure/JP_NATIVE_CAMERA_SCREEN.txt)
-and [preceding tracking report](outputs/sonic-adventure/JP_NATIVE_CAMERA_TRACKING.txt).
+Latest camera milestone (2026-12-03): five SDK plane functions and three camera
+collision predicates pass 29,987/20,263 checks against complete original calls
+in the instruction model, with real player history and retained FMAC behavior.
+The full task compiles with the qualified shapes reused; only original water
+height lookup and line drawing remain unresolved. The updated Frame passes
+dispatcher426/E1012711/Egg13882/Sky959/init530 regressions. Scheduled camera
+startup and gameplay remain unfinished. See the
+[camera collision report](outputs/sonic-adventure/JP_NATIVE_CAMERA_COLLISIONS.txt)
+and [preceding screen/task report](outputs/sonic-adventure/JP_NATIVE_CAMERA_SCREEN.txt).
 Earlier implementation notes below retain their historical verification scope.
 
 The original Japanese matching build is verified. The isolated GCC baseline also

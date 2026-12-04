@@ -24,6 +24,9 @@ def main():
         'camera_start_or_end_survey','test_at_normal','test_at_area','test_at_event','sphere_holds_player','plane_crossed_by_player',
         'block_holds_player','camera_pick_next_mode','camera_enter_collision','camera_leave_collision','camera_override_mode_high',
         'camera_mode_change_step','camera_draw_tint','camera_task_draw_tint']
+    all_names=names[:];shapes={'sphere_holds_player','plane_crossed_by_player','block_holds_player'}
+    reused=shapes&providers;assert not reused or reused==shapes
+    names=[n for n in names if n not in reused]
     assert not (set(names)-{'camera_set_default_mode','camera_mode_change_step','camera_override_mode_high'})&providers
     originals={n:function(raw,n) for n in names}
     # The three existing private control helpers have no mutable data. Extract
@@ -39,6 +42,7 @@ def main():
     macros+=raw[raw.index(b'#define PLAYER_INSIDE'):raw.index(b'/* at CAMERA_LEVEL_AREA')]
     declarations=[]
     for pattern in (rb'^static Bool camera_collisions_on = [^;]+;',rb'^static NJS_PLANE collision_plane = [^;]+;',rb'^static NJS_COLOR tint_colors\[4\] = \{.*?^\};'):
+        if reused and b'collision_plane' in pattern:continue
         found=re.findall(pattern,raw,re.M|re.S if b'.*?' in pattern else re.M);assert len(found)==1;declarations+=found
     input_proof=json.loads((r/'outputs/sonic-adventure/jp_port_tools/jp_camera_external_inputs.json').read_bytes())
     assert sha(binary)==input_proof['original_binary_sha256']
@@ -61,6 +65,8 @@ static struct camera_adjust_work *const camera_adjust=&camera_adjust_record;
 static struct task_work *const camera_last=&camera_last_record;
 '''
     prototypes=b'\n'.join(v[:v.index(b'{')].rstrip()+b';' for v in bodies.values())
+    for n in sorted(reused):
+        body=function(raw,n).removeprefix(b'static ');prototypes+=b'\n'+body[:body.index(b'{')].rstrip()+b';'
     d.mkdir();commands=[];sdk=b['commands'][0]['command'];sdk=sdk[:sdk.index('-E') if '-E' in sdk else sdk.index('-c')]
     def run(cmd,label):
         p=subprocess.run(cmd,capture_output=True);(d/(label+'.stderr')).write_bytes(p.stderr)
@@ -94,7 +100,7 @@ static struct task_work *const camera_last=&camera_last_record;
     if missing:assert not (bundle/'jp_native_frames.dll').exists(),'Unlinked task must not leave a stale Frame DLL'
     for object_path,h in kept.items():assert sha(object_path)==h
     report=dict(status='ORIGINAL_CAMERA_TASK_LINK_PENDING' if missing else 'ORIGINAL_CAMERA_TASK_LINKED_RUNTIME_PENDING',
-        functions=names,missing=missing,upstream_commit=PIN,baseline=str(base),baseline_receipt_sha256=sha(base/'verification.json'),
+        functions=all_names,compiled_functions=names,reused_functions=sorted(reused),missing=missing,upstream_commit=PIN,baseline=str(base),baseline_receipt_sha256=sha(base/'verification.json'),
         authored_builder_sha256=sha(__file__),original_source_sha256={path:sha(raw),'src/main.h':sha(main_header)},original_bodies_sha256={n:sha(v) for n,v in originals.items()},
         original_binary_sha256=sha(binary),tint_colors_address=hex(tint_address),tint_colors_sha256=sha(tint),
         generated_source_sha256={p.name:sha(p) for p in (src,flat,rz,cast,final,ir)},object_sha256=sha(obj),kept_objects_sha256=kept,

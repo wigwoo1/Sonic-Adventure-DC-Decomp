@@ -1,0 +1,85 @@
+Camera plane intersections and collision shapes (2026-12-03)
+
+Status: VERIFIED geometry milestone; PARTIALLY VERIFIED whole project.
+Estimated whole-project completion remains about 10%; goal active. Japanese
+matching/GCC Dreamcast source baselines remain verified. Playable PC gameplay,
+English integration and the later platforms remain unfinished.
+
+Five original SDK bodies now link into the complete camera Frame:
+njIsParalellL2PL, njIsParalellPL2PL, njDistanceP2PL, njDistanceL2PL and
+njDistancePL2PL. They use the existing RZ/DN1 scalar and reciprocal-root
+services. Four multiply-then-negate operations are spelled in their original
+instruction order, preserving NaN signs. The plane family's original degenerate
+division behavior is retained. No numeric state owner or fallback is added.
+
+The original camera sphere_holds_player, plane_crossed_by_player and
+block_holds_player bodies also link. Nine pinned FMAC instructions are retained
+explicitly. Original height/range behavior, including the documented reversed
+height sign in plane/block range rejection, is preserved. There is one original
+private collision_plane record. The scheduled task builder reuses these three
+qualified providers rather than recompiling less accurate copies or adding
+another plane owner. The remaining original task closure has 22 compiled bodies.
+
+Verification on the same updated Frame
+--------------------------------------
+Plane family: 29,987 checks against 7,168 complete original SH-4 calls.
+Both floating banks, parallel/nonparallel paths and all three plane-line
+intersection branches are observed. Tests include null/separate/aliased output,
+signed zero, denormals, infinities, NaNs and deterministic random words. Whole
+output arenas, untouched bytes, return words, stack and inactive bank are checked.
+A test-only return-word adapter preserves NaN encodings across Python's host
+float conversion; production calls still use the original function entry points.
+
+Camera shapes: 20,263 checks against 1,536 complete original predicate calls,
+plus 1,024 genuine original player_set_history setup calls. Each of the three
+predicates is run 512 times, covering both true/false results, range rejection,
+crossing/noncrossing/coplanar histories, rectangle boundaries and rotated shapes.
+Native and original history are seeded through their actual APIs. Borrowed
+work/collision bytes, history, matrix ownership/depth and guards are checked.
+
+The shape tests use the same live identity matrix in the native process and
+the original inactive floating bank (XMTRX). A diagnostic initially seeded
+random NaN rows only in the original bank: the SDK's memory-rotation routine
+borrows unused live rows, making that comparison invalid. Matching the actual
+input state resolved the discrepancy without changing production code. Shape
+qualification is scoped to the tested finite poses and live identity matrix;
+it does not establish behavior for an invalid/NaN live matrix.
+
+The original image executes without game-function hooks through the existing
+instruction/numeric model. These are model differential checks, not new tests
+on a physical Dreamcast or a proof over all possible game states.
+
+Same-Frame scoped regressions pass: dispatcher 426, E101 2,711, Egg Viper
+13,882, Sky Chase 959, initializer 530 checks/19 cases. The expected failure
+child exits 73. Larger dispatcher counts reflect additional retained objects,
+not extra gameplay coverage. Prior tracking/screen proofs are preserved; their
+objects remain byte-identical, but those suites were not rerun in this milestone.
+
+Current linked private candidate: jp-native-camera-shapes-v1/runtime-bundle.
+Use its runtime-link.rsp for the complete next link. The current task audit is
+jp-native-camera-task-v8. It reuses all three qualified shapes and now has only
+njDrawLine2D and polygon_find_model_heights unresolved. It leaves no stale Frame
+DLL. Scheduled task creation/execution/cleanup and live gameplay remain untested.
+No new rendered gameplay screenshot is available from this geometry test.
+
+Original-call proofs: jp-native-shapes-planes-regression-v1 and
+jp-native-camera-shapes-verify-v4. Initializer metadata:
+jp-native-camera-shapes-parent-v1. Public evidence index:
+analysis/jp_native_camera_collisions_verification.json.
+
+Reproduce from the workspace root with fresh output directory names:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_planes.py --workspace . --baseline work/sonic-adventure/jp-native-camera-screen-v1 --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --output work/sonic-adventure/NEW_PLANES
+python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_shapes.py --workspace . --baseline work/sonic-adventure/NEW_PLANES --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --output work/sonic-adventure/NEW_SHAPES
+python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_task.py --workspace . --baseline work/sonic-adventure/NEW_SHAPES --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --output work/sonic-adventure/NEW_TASK_AUDIT
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_camera_planes.py --workspace . --build work/sonic-adventure/NEW_SHAPES --plane-baseline work/sonic-adventure/NEW_PLANES --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --numeric-dll work/sonic-adventure/build/sh4_vector_numeric.dll --output work/sonic-adventure/NEW_PLANE_PROOF
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_camera_shapes.py --workspace . --build work/sonic-adventure/NEW_SHAPES --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --numeric-dll work/sonic-adventure/build/sh4_vector_numeric.dll --task-audit work/sonic-adventure/NEW_TASK_AUDIT --output work/sonic-adventure/NEW_SHAPE_PROOF
+Run the existing dispatcher/E101/Egg/Sky verifiers against NEW_SHAPES. Prepare
+initializer metadata through the receipt-chain adapter before the init suite.
+
+Next recover original polygon_find_model_heights and its actual strip helpers,
+then real njDrawLine2D packet generation, and execute the full scheduled task
+with real create/step/destroy ownership. Sol High suits this integration; Luna
+Low suits routine evidence/publication. Keep all previous source/proofs/builds.
+Only authored tools, the return-word test adapter, documentation and receipts
+are public. Generated external game/SDK source, combined DLLs and retail data
+remain private. Public research artifacts remain incomplete and unplayable.
