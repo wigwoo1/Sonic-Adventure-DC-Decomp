@@ -1,0 +1,73 @@
+Scheduled camera closure and screen projection (2026-12-03)
+
+Status: VERIFIED screen/material milestone; PARTIALLY VERIFIED project.
+Whole-project estimate remains about 10%; goal active. Japanese matching and
+GCC Dreamcast source baselines remain verified. Native gameplay, English and
+the later platforms remain unfinished.
+
+The complete 25-body original camera task closure now compiles for Windows.
+It includes camera_create/advertise, scheduled INIT/START/RUN, collision and
+survey selection, task cleanup and underwater tint. Qualified dispatch, view,
+startup/tracking and shared state providers are retained. Three small original
+control helpers remain local in the new unit rather than introducing duplicate
+public functions or shared records. Tint colors are extracted privately from
+the hash-pinned original image using the pinned symbol address.
+
+The original closure initially lacked six providers. Two now link:
+* draw_set_material: the pinned original body uses the existing real shared
+  Ninja constant-material setter.
+* njProjectScreen: an authored native translation of the SDK assembly uses
+  the qualified point transform (FTRV/FIPR), then the existing binary32 services
+  in the original divide/multiply/add order. It reuses the original shared
+  screen, aspect ratios and matrix ownership.
+
+12,064 checks pass against 1,792 complete original SH-4 calls: 1,536 screen
+projections and 256 material calls. Both floating banks, memory/current matrix
+branches, separate and overlapping inputs/outputs, matrix/arena guards and
+exceptional floating values are exercised. Shared screen/matrix ownership and
+material word order are checked. The original executes without game-function
+hooks through the existing instruction/numeric model. This is not new physical
+Dreamcast testing or a proof of all possible inputs.
+
+Same-Frame regressions pass: tracking 20,766 checks/3,872 original calls;
+dispatcher 422; E101 2,711; Egg Viper 13,882; Sky Chase 959; initializer 530
+checks/19 cases. The expected failure child exits 73. Slightly higher tracking
+and dispatcher counts reflect preserved additional objects, not new gameplay
+coverage. Original shared state, full family objects and prior proofs remain.
+
+The scheduled task is not linked or executed yet. Four real providers remain:
+njDistanceL2PL, njDistancePL2PL, njDrawLine2D and polygon_find_model_heights.
+The first two perform plane intersections used by collision/tint; the last
+two provide original line rendering and water-height lookup. There are no
+fallback stubs or ignored unresolved symbols. The task audit permits only
+these ordinary undefined-symbol diagnostics and leaves no stale Frame DLL.
+Full-task floating equivalence, startup ownership and cleanup await runtime
+qualification after genuine providers resolve. No gameplay view was rendered,
+so this milestone produces no gameplay screenshot.
+
+Current linked private candidate: jp-native-camera-screen-v1/runtime-bundle.
+Its runtime-link.rsp is the complete next link recipe. The scheduled task
+audit is jp-native-camera-task-v7: use its camera_task.obj or rerun its builder
+for the next dependency audit, not its unlinked runtime-bundle as a candidate.
+Latest screen proof: jp-native-camera-screen-verify-v2. Initializer metadata:
+jp-native-camera-screen-parent-v1. Public index:
+analysis/jp_native_camera_screen_verification.json.
+
+Reproduce from the workspace root with fresh output directory names:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_screen.py --workspace . --baseline work/sonic-adventure/jp-native-camera-tracking-v7 --output work/sonic-adventure/NEW_SCREEN_BUILD
+python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_task.py --workspace . --baseline work/sonic-adventure/NEW_SCREEN_BUILD --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --output work/sonic-adventure/NEW_TASK_AUDIT
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_camera_screen.py --workspace . --build work/sonic-adventure/NEW_SCREEN_BUILD --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --numeric-dll work/sonic-adventure/build/sh4_vector_numeric.dll --task-audit work/sonic-adventure/NEW_TASK_AUDIT --output work/sonic-adventure/NEW_SCREEN_PROOF
+The tracking verifier accepts --tracking-baseline pointing to tracking-v7;
+it validates that extension's receipt chain and all three tracking objects
+before testing the current Frame. Existing dispatcher/E101/Egg/Sky verifiers
+accept NEW_SCREEN_BUILD directly. Prepare initializer metadata with the existing
+extension adapter against jp-native-full-camera-parent-v1 before running init.
+
+Next recover the SDK plane-intersection family, qualify the actual collision
+shapes and selection, then recover water-height/line-rendering providers and
+run the scheduled task through real create/step/destroy ownership. Keep the
+original source bodies, math and task semantics; no test-only production path.
+Sol High suits this integration. Luna Low suits routine evidence/publication.
+Only authored adapters, translation, docs and receipts are public. Generated
+game source, combined SDK/game DLLs, tint data and retail inputs remain private.
+Public research archives remain incomplete and unplayable.

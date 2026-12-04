@@ -148,13 +148,14 @@ Work in progress using the complete matching Japanese Dreamcast HDR-0001 v1.007
 source as the primary development base. **There is no playable native PC port yet.**
 Overall estimate: 10% of weighted milestones, not measured code coverage.
 
-Latest camera milestone (2026-12-03): original startup, movement tracking and
-still-view adjustment helpers pass 20,763 checks, including 3,872 complete
-calls compared with the pinned Japanese executable in the instruction model.
-The new checks exposed and fixed an older vector-length rounding mismatch.
-The updated Frame also passes dispatcher419/E1012711/Egg13882/Sky959/init530
-regressions. Scheduled camera creation, collisions, tint and live gameplay
-remain unfinished. See the [camera tracking report](outputs/sonic-adventure/JP_NATIVE_CAMERA_TRACKING.txt).
+Latest camera milestone (2026-12-03): screen projection/material setup pass
+12,064 checks against 1,792 complete original calls in the instruction model.
+The complete 25-body scheduled camera closure compiles, with four real
+providers still required before it can link/run. The updated Frame passes
+tracking20766/dispatcher422/E1012711/Egg13882/Sky959/init530 regressions.
+Scheduled camera startup and live gameplay remain unfinished. See the
+[camera screen/task report](outputs/sonic-adventure/JP_NATIVE_CAMERA_SCREEN.txt)
+and [preceding tracking report](outputs/sonic-adventure/JP_NATIVE_CAMERA_TRACKING.txt).
 Earlier implementation notes below retain their historical verification scope.
 
 The original Japanese matching build is verified. The isolated GCC baseline also

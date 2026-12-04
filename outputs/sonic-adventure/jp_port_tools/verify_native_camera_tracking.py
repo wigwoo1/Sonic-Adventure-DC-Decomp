@@ -13,8 +13,15 @@ def floats(v):return struct.pack('<'+'f'*len(v),*v)
 def main():
     ap=argparse.ArgumentParser()
     for n in ('workspace','build','binary','numeric-dll','output'):ap.add_argument('--'+n,dest=n.replace('-','_'),type=Path,required=True)
+    ap.add_argument('--tracking-baseline',type=Path)
     a=ap.parse_args();r=a.workspace.resolve();d=a.output.resolve();assert not d.exists() and d.is_relative_to(r/'work/sonic-adventure');d.mkdir()
-    b=json.loads((a.build/'verification.json').read_bytes());assert sha(b['frames_DLL'])==b['frames_DLL_sha256']
+    current=json.loads((a.build/'verification.json').read_bytes());assert sha(current['frames_DLL'])==current['frames_DLL_sha256']
+    b=current
+    if a.tracking_baseline:
+        baseline=a.tracking_baseline.resolve();b=json.loads((baseline/'verification.json').read_bytes())
+        assert Path(current['baseline']).resolve()==baseline and current['baseline_receipt_sha256']==sha(baseline/'verification.json')
+        for name,key in (('camera_tracking.obj','object_sha256'),('sub_vector.obj','authored_vector_object_sha256'),('vector_length_rz.obj','authored_length_object_sha256')):
+            object_path=str(baseline/name);assert current['kept_objects_sha256'][object_path]==b[key]==sha(object_path)
     assert sha(r/'outputs/sonic-adventure/jp_port_tools/build_native_camera_tracking.py')==b['authored_builder_sha256']
     assert sha(r/'outputs/sonic-adventure/native/jp_native_sub_vector.c')==b['authored_vector_source_sha256']
     assert sha(r/'outputs/sonic-adventure/native/jp_native_vector_length_rz.c')==b['authored_length_source_sha256']
@@ -27,7 +34,7 @@ def main():
     from verify_fpu_cleanup_transfer import Fpu
     reference,hashes=make_reference(executor)
     service=service_for(bind(C.CDLL(str(a.numeric_dll.resolve())),'sa_sh4_vector_numeric',I,U,P,U))
-    directory=os.add_dll_directory(str(Path(b['frames_DLL']).parent));lib=C.CDLL(b['frames_DLL'])
+    directory=os.add_dll_directory(str(Path(current['frames_DLL']).parent));lib=C.CDLL(current['frames_DLL'])
     ram=bytearray(16<<20);image=a.binary.read_bytes();ram[0x10000:0x10000+len(image)]=image;BASE=0x8c000000
     def put(at,data):ram[at-BASE:at-BASE+len(data)]=data
     def get(at,n):return bytes(ram[at-BASE:at-BASE+n])
@@ -173,11 +180,12 @@ def main():
     finally:
         for p,raw in saved:C.memmove(p,raw,len(raw))
         work_pointer.value,adjusts.value,still.value,steps.value,restored.value=old
-    for p,h in b['kept_objects_sha256'].items():check(sha(p)==h,'Preserved qualified object '+Path(p).name)
+    for p,h in current['kept_objects_sha256'].items():check(sha(p)==h,'Preserved qualified object '+Path(p).name)
     report=dict(status='VERIFIED_WHOLE_ORIGINAL_STARTUP_TRACKING_CALLS',checks=checks,total_original_calls=sum(calls.values()),original_calls=dict(calls),
         observed_original_entries=sorted(seen),both_floating_banks=True,original_game_function_hooks=False,
         original_binary_sha256=sha(a.binary),numerical_model_DLL_sha256=sha(a.numeric_dll),reference_sha256=hashes,
-        frames_DLL_sha256=b['frames_DLL_sha256'],build_receipt_sha256=sha(a.build/'verification.json'),verifier_sha256=sha(__file__),
+        frames_DLL_sha256=current['frames_DLL_sha256'],build_receipt_sha256=sha(a.build/'verification.json'),verifier_sha256=sha(__file__),
+        tracking_reference_build_receipt_sha256=sha((a.tracking_baseline or a.build)/'verification.json'),
         full_scheduled_camera_task_verified=False,live_gameplay_verified=False,playable=False,overall_completion_percent=10)
     (d/'verification.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps({n:report[n] for n in ('status','checks','total_original_calls','original_calls')}));directory.close()
 
