@@ -1,0 +1,67 @@
+Unverified stage-camera and player-startup drafts (2026-12-03)
+
+Status: PARTIALLY VERIFIED drafts; development goal remains PAUSED by user.
+Whole-project estimate remains about 10%. Japanese matching/GCC Dreamcast
+source baselines remain verified. Native playable gameplay, English integration
+and later platforms remain unfinished. These drafts are not a playable port.
+
+This publication preserves authored work saved before the pause. It does not
+promote a new qualified runtime or resume debugging. The last qualified combined
+Frame remains jp-native-world-remove-v5, published in commit
+38dd527ba92fae5c63d5fc3586d55dba24b355c1. Historical proofs/builds remain intact.
+
+Saved work
+----------
+audit_native_player_lifecycle.py compiles six original lifecycle/target helpers.
+The jp-native-player-lifecycle-audit-v2 link inventory has three unresolved
+providers: bubbles_start, player_anim_step and player_update_welds. There are
+no replacement stubs and no linked/verified original player lifecycle.
+
+build_native_owned_camera.py extends the qualified camera task derivative with
+owned standard/advertise camera factories, allocation/layout/duplicate guards,
+generation handles and destructor retirement. The original mode callbacks are
+retained. jp-native-owned-camera-v1 compiles and links, but its new ownership
+and allocation-failure behavior has not passed runtime qualification.
+
+build_native_stage_camera_task.py extends the existing resource loader and adds
+a game-thread camera attachment service. The conditional loader integration
+intends to prevent releasing files while a camera borrows them and to coordinate
+act changes. jp-native-stage-camera-task-v2 compiles and links. Its typed player
+snapshot uses constants extracted privately from the pinned source; it is a
+camera test fixture, not the original player initializer or Sonic physics.
+
+verify_native_stage_camera_task.py contains intended loader/camera lifecycle,
+allocation failure, thread, act-change and cleanup assertions. The saved run
+jp-native-stage-camera-task-verify-v1 stopped at the combined GDFS configure /
+initialize / change-directory assertion before stage loading or camera runtime.
+The exact failing subcall and root cause have not been established. Assertions
+later in that script are planned coverage, not passing evidence.
+
+The metadata-chain adapter and existing camera verifier also have saved changes
+to accept extension source hashes and the owned-camera receipt chain. Those
+new paths remain runtime-unverified.
+
+Publication checks
+------------------
+The daily publication review parsed the six changed/new Python tools, checked
+the saved builder/source/object/DLL hashes against their receipts, and preserved
+the successful compile/link diagnostics. It did not rerun the paused runtime
+test or repair its disc initialization failure. Hash checks and successful
+linking do not establish that these drafts work in the game.
+
+Public draft evidence index:
+analysis/jp_native_stage_camera_draft_verification.json.
+The saved early progress record is copied exactly, with its hash. The failure
+boundary is recorded from the observed test command output and pause handoff;
+no successful runtime report is synthesized.
+
+When development resumes, inspect the GDFS subcall return/status values and
+actual loaded DLL paths before another focused attempt. Then qualify the
+camera factories/resource guards and run the existing regressions. Sol High
+is appropriate for that integration. No model switch or goal resume is made
+by this publication.
+
+Only authored tools, fixtures, documentation and receipts are public. Combined
+game/SDK DLLs, generated external source, toolchain bundles, retail inputs/assets
+and credentials are excluded. Public build archives remain incomplete research
+artifacts; these private draft DLLs are not release payloads.

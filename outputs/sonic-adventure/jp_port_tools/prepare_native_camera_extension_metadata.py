@@ -19,6 +19,11 @@ def main():
         chain.append(dict(build=str(current),receipt_sha256=sha(p)));current=baseline.resolve()
     assert sha(current/'verification.json')==parent['camera_family_build']['source_receipt_sha256']
     out=copy.deepcopy(parent);bundle=Path(proof['frames_DLL']).parent
+    for item in reversed(chain):
+        record=json.loads((Path(item['build'])/'verification.json').read_bytes())
+        for relative,h in record.get('authored_source_sha256',{}).items():
+            assert sha(r/relative)==h,relative
+            out['authored_source_sha256'][relative]=h
     for k,v in parent.items():
         if isinstance(v,str) and v.lower().endswith('.dll') and (bundle/Path(v).name).is_file():
             new=bundle/Path(v).name

@@ -19,6 +19,7 @@ def main():
     ap=argparse.ArgumentParser()
     for n in ('workspace','build','output'):ap.add_argument('--'+n,type=Path,required=True)
     ap.add_argument('--camera-build',type=Path)
+    ap.add_argument('--owned-camera-build',type=Path)
     ap.add_argument('--production-world-remove',action='store_true')
     a=ap.parse_args();r=a.workspace.resolve();d=a.output.resolve()
     assert not d.exists() and d.is_relative_to(r/'work/sonic-adventure');d.mkdir()
@@ -28,7 +29,13 @@ def main():
     assert not camera_receipt['missing']
     assert sha(r/'outputs/sonic-adventure/jp_port_tools/build_native_camera_task.py')==camera_receipt['authored_builder_sha256']
     camera_object=camera_build.resolve()/'camera_task.obj';assert sha(camera_object)==camera_receipt['object_sha256']
-    if a.camera_build:assert b['kept_objects_sha256'][str(camera_object)]==camera_receipt['object_sha256']
+    if a.owned_camera_build:
+        owned=json.loads((a.owned_camera_build/'verification.json').read_bytes())
+        assert owned['prior_camera_receipt_sha256']==sha(camera_build/'verification.json')
+        assert owned['reused_qualified_source_sha256']==camera_receipt['generated_source_sha256']['native.c']
+        owned_object=a.owned_camera_build.resolve()/'camera_task.obj'
+        assert sha(owned_object)==owned['object_sha256']==b['kept_objects_sha256'][str(owned_object)]
+    elif a.camera_build:assert b['kept_objects_sha256'][str(camera_object)]==camera_receipt['object_sha256']
     f=C.CDLL(b['frames_DLL']);labels=[];observations=[]
     def check(ok,label):
         assert ok,label;labels.append(label)

@@ -10,6 +10,18 @@ unsigned short stage_get_stage_act(void);
 static int stage_camera_owned;
 static unsigned stage_camera_start_act;
 
+#ifdef JP_STAGE_CAMERA_OWNED_TASK
+struct task;
+struct task_work;
+struct task *jp_camera_task_owner(void);
+int jp_camera_task_kind(void);
+extern struct task_work *camera_work;
+extern short camera_act;
+void camera_change_act(short by);
+static int stage_camera_task_borrowed(void)
+{return jp_camera_task_owner()!=NULL || camera_work!=NULL;}
+#endif
+
 static int stage_camera_begin(void)
 {
     const void *data;
@@ -45,8 +57,15 @@ __declspec(dllexport) int jp_stage_resources_select_act(unsigned act)
 {
     if (!ready || !stage_camera_owned || owner_thread != GetCurrentThreadId() || act >= 3)
         return -1;
+#ifdef JP_STAGE_CAMERA_OWNED_TASK
+    struct task *camera=jp_camera_task_owner();
+    if ((camera && jp_camera_task_kind()!=1) || (!camera && camera_work))return -1;
+#endif
     if (jp_camera_area_select(0x100u | act)) return -1;
     if (stage_get_stage_act() != (0x100u | act))
         stage_set_stage_act(1, (unsigned char)act);
+#ifdef JP_STAGE_CAMERA_OWNED_TASK
+    if(camera && camera_act!=(short)act)camera_change_act((short)((short)act-camera_act));
+#endif
     return 0;
 }
