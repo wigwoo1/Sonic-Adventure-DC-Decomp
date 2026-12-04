@@ -18,12 +18,17 @@ def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def main():
     ap=argparse.ArgumentParser()
     for n in ('workspace','build','output'):ap.add_argument('--'+n,type=Path,required=True)
+    ap.add_argument('--camera-build',type=Path)
+    ap.add_argument('--production-world-remove',action='store_true')
     a=ap.parse_args();r=a.workspace.resolve();d=a.output.resolve()
     assert not d.exists() and d.is_relative_to(r/'work/sonic-adventure');d.mkdir()
     fault=(d/'native_fault.txt').open('w');faulthandler.enable(file=fault,all_threads=True)
-    b=json.loads((a.build/'verification.json').read_bytes());assert sha(b['frames_DLL'])==b['frames_DLL_sha256'] and not b['missing']
-    assert sha(r/'outputs/sonic-adventure/jp_port_tools/build_native_camera_task.py')==b['authored_builder_sha256']
-    assert sha(a.build/'camera_task.obj')==b['object_sha256']
+    b=json.loads((a.build/'verification.json').read_bytes());assert sha(b['frames_DLL'])==b['frames_DLL_sha256']
+    camera_build=a.camera_build or a.build;camera_receipt=json.loads((camera_build/'verification.json').read_bytes())
+    assert not camera_receipt['missing']
+    assert sha(r/'outputs/sonic-adventure/jp_port_tools/build_native_camera_task.py')==camera_receipt['authored_builder_sha256']
+    camera_object=camera_build.resolve()/'camera_task.obj';assert sha(camera_object)==camera_receipt['object_sha256']
+    if a.camera_build:assert b['kept_objects_sha256'][str(camera_object)]==camera_receipt['object_sha256']
     f=C.CDLL(b['frames_DLL']);labels=[];observations=[]
     def check(ok,label):
         assert ok,label;labels.append(label)
@@ -114,7 +119,9 @@ def main():
     model=Model();model.points=C.addressof(points);model.point_count=4;model.meshes=C.addressof(mesh);model.mesh_count=1;model.radius=200.
     obj=Object();obj.flags=7;obj.model=C.addressof(model);obj.scale[:]=[1.,1.,1.]
     owner_work=Work();owner=Task();owner.work=C.addressof(owner_work)
-    worldadd(2,C.byref(owner),C.byref(obj));collect()
+    owner_address=create(2,7,None) if a.production_world_remove else C.addressof(owner)
+    check(bool(owner_address),'Water fixture owner is live before registration')
+    worldadd(2,owner_address,C.byref(obj));collect()
     check(C.c_int16.in_dll(f,'world_count').value==1,'Real world collector exposes registered water geometry')
     water_sizes=[]
     for i in range(4):
@@ -131,9 +138,13 @@ def main():
         observations.append(dict(draw=i,bytes=320,queue_sha256=hashlib.sha256(raw).hexdigest()))
     dry.value=1;check(resetqueue()==0,'Reset dry-box queue');draw(0)
     check(dry.value==0 and used(1)==0,'Original dry-box flag is consumed and suppresses tint')
-    # world_remove is a later integration dependency. The borrowed fixture
-    # owner/model remain live until this isolated verification process ends.
-    # Do not free an owner still borrowed by the world or claim removal passed.
+    if a.production_world_remove:
+        call('world_remove',None,P,P)(owner_address,C.byref(obj));collect()
+        check(C.c_int16.in_dll(f,'world_count').value==0,'Original removal and recollection retire the water registration')
+        destroy(owner_address)
+        check(heap()[0]<baseline[0],'Camera remains allocated after its water owner is safely freed')
+    # Older builds lack world_remove. In that mode the borrowed stack fixture
+    # stays live until this isolated process ends; no removal is claimed.
     destroy(camera_task);check(not camera.value and Task.from_address(anchor).prev is None,'Original destructor clears camera borrower and scheduler link')
     destroy(anchor);clear();check(heap()==baseline,'All scheduled camera work returns to the heap')
     check(not P.in_dll(f,'camera_collisions').value and not P.in_dll(f,'camera_collision_count').value,'Area release retires camera layout borrowers')
@@ -141,9 +152,10 @@ def main():
     for p,h in b['kept_objects_sha256'].items():check(sha(p)==h,'Preserved object '+Path(p).name)
     result=dict(status='PASS_SCOPED_REAL_CAMERA_TASK_LIFECYCLE',checks=len(labels),scheduled_run_steps=73,
         real_scheduler_used=True,real_heap_used=True,production_callbacks_replaced=False,
-        authored_player_layout_water_fixtures=True,retail_stage_loaded=False,water_draws=observations,production_world_remove_tested=False,
-        borrowed_water_fixture_lifetime='isolated verifier process; owner and geometry retained until exit',
-        original_tint_count_fixed=b['native_tint_line_count_repair'],frames_DLL_sha256=b['frames_DLL_sha256'],
+        authored_player_layout_water_fixtures=True,retail_stage_loaded=False,water_draws=observations,production_world_remove_tested=a.production_world_remove,
+        borrowed_water_fixture_lifetime='retired by original world_remove and recollected before freeing actual heap/task owner' if a.production_world_remove else 'isolated verifier process; owner and geometry retained until exit',
+        original_tint_count_fixed=camera_receipt['native_tint_line_count_repair'],frames_DLL_sha256=b['frames_DLL_sha256'],
+        camera_build_receipt_sha256=sha(camera_build/'verification.json'),
         build_receipt_sha256=sha(a.build/'verification.json'),verifier_sha256=sha(__file__),
         original_instruction_comparisons=0,rendered_gameplay_verified=False,playable=False,overall_completion_percent=10)
     (d/'verification.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(dict(status=result['status'],checks=len(labels))))

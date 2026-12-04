@@ -1,0 +1,90 @@
+Original world-object removal and camera cleanup (2026-12-03)
+
+Status: VERIFIED scoped removal/integration milestone; PARTIALLY VERIFIED project.
+Whole-project estimate remains about 10%; goal active. Japanese matching and
+GCC Dreamcast source baselines remain verified. Native playable stages, English
+integration and the later platforms remain unfinished.
+
+The original world_remove and collision_mesh_forget now link in the existing
+native Frame. The builder follows the actual world_add object provider: its
+original world translation unit was extended earlier by event-path, actor and
+script-asset integration. It retains that entire generated derivative and its
+exact compile recipe, appends the two pinned original function bodies and
+replaces only that object's place in the final link. It does not recreate the
+world registry, static counts, collision-mesh list or actor/event state.
+All other linked objects retain their hashes. Original sources, old objects,
+proofs and candidate builds remain intact.
+
+The original behavior is retained. world_remove finds the last registration
+whose owner equals the supplied task, shifts subsequent entries down and
+decrements the count. It does not clear the unused tail. If an owner is found,
+collision_mesh_forget clears the first matching mesh's object pointer; it
+does not free or unlink that mesh. The object argument need not equal the
+removed registry entry's object: the original caller must supply the intended
+object. An absent owner causes no mesh invalidation. No behavioral repair is
+introduced in these two bodies.
+
+Verification on the final combined Frame
+---------------------------------------
+10,990 checks pass across 512 seeded cases and 576 complete original calls:
+320 world_remove and 256 collision_mesh_forget. Registry counts include empty,
+single-entry, small, 255-entry and full 256-entry states. Cases include absent,
+first/middle/last and duplicate owners, repeated removal, null owner identities,
+different owner/object arguments and empty or duplicate-matching mesh lists.
+
+Every registry record is compared through an explicit 32-bit/64-bit pointer
+mapping, including the retained tail and untouched native padding. Complete
+mesh records and guards are checked, including opaque fields and list links;
+only the intended object pointer changes. Borrowed object/task buffers remain
+unchanged. The original stack and callee-saved registers are restored. Both
+original bodies run without game-function hooks through the existing integer
+instruction model. This is software differential evidence, not new physical
+Dreamcast testing or coverage of malformed/cyclic pointers.
+
+The same Frame passes 715 scheduled-camera fixture checks. The water fixture
+now has an actual heap/task owner. It is registered by world_add, queried and
+drawn by the real camera task, removed by original world_remove and recollected
+before its task is freed. The world list becomes empty, then camera destruction
+returns all work to the baseline heap and clears its camera/layout borrowers.
+Four tint draws still each emit one line and one quad, with balanced matrix
+stack and correct line colors. This replaces the previous process-lifetime-only
+water fixture. It does not establish complete production stage teardown.
+
+The initialized native game also passes 121 checks, including three repetitions
+of the real ground-world, event-path and actor lifecycle probes. Their own
+checks cover 14 ground/world cases, 13 path cases and 25 actor cases per probe.
+The actor includes mouth/path/ground/slope/motion/collision behavior; heap
+restoration passes. A native Sega boot-logo capture is preserved privately.
+No new gameplay scene, character-rendering claim or playable stage is implied.
+
+Same-Frame regressions pass: original line renderer 93,736 checks/648 original
+calls; dispatcher 430; E101 2,711; Egg Viper 13,882; Sky Chase 959; original
+game_init 530 checks/19 cases, including expected failure-child exit 73.
+The initializer metadata adapter now detects baseline cycles instead of using
+an arbitrary nine-extension depth limit; the current nine-extension chain and
+full initializer tests pass.
+
+Current private candidate: work/sonic-adventure/jp-native-world-remove-v5.
+Use its runtime-link.rsp for the next complete link; the immutable build receipt
+keeps RUNTIME_PENDING, with separate runtime proof receipts qualifying its DLL
+hash. Parent initializer metadata: jp-native-world-remove-parent-v1.
+Evidence index: analysis/jp_native_world_remove_verification.json.
+
+Reproduce from the workspace root with fresh output directory names:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_world_remove.py --workspace . --baseline work/sonic-adventure/jp-native-camera-task-v12 --parent work/sonic-adventure/jp-native-full-camera-parent-v1 --output work/sonic-adventure/NEW_REMOVE_BUILD
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_world_remove.py --workspace . --build work/sonic-adventure/NEW_REMOVE_BUILD --binary work/sonic-adventure/jp-ninja-math-reference/1ST_READ.BIN --output work/sonic-adventure/NEW_REMOVE_PROOF
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_camera_task.py --workspace . --build work/sonic-adventure/NEW_REMOVE_BUILD --camera-build work/sonic-adventure/jp-native-camera-task-v12 --production-world-remove --output work/sonic-adventure/NEW_CAMERA_PROOF
+Use prepare_native_camera_extension_metadata.py for existing initialized-game
+tests. verify_native_menu_entry.py requires local JP assets and the existing
+boot_transition.dll. Its focused flags are --ground-world --event-paths
+--event-actor. Pillow is needed by that test's image checks; this run installed
+it under work/sonic-adventure/jp-native-test-python-packages and set PYTHONPATH
+to that folder for the test process. Retail inputs and images remain private.
+
+Next connect actual stage camera files and the real player lifecycle, broaden
+scheduled mode/collision transitions and verify rendered stage output. Retire
+world/near-list borrowers before freeing their task/model storage. Sol High
+suits that integration; Luna Low suits routine documentation/publication.
+Only authored tools, fixtures, documentation and receipts are public. Combined
+game/SDK DLLs, generated external source and retail inputs/assets stay private.
+Public build archives remain incomplete research artifacts.

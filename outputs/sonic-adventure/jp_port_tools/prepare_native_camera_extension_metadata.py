@@ -8,14 +8,15 @@ def main():
     for n in ('workspace','build','parent','output'):ap.add_argument('--'+n,type=Path,required=True)
     a=ap.parse_args();r=a.workspace.resolve();d=a.output.resolve();assert not d.exists() and d.is_relative_to(r/'work/sonic-adventure')
     parent=json.loads((a.parent/'build_verification.json').read_bytes());proof=json.loads((a.build/'verification.json').read_bytes())
-    ancestor=Path(parent['camera_family_build']['source_build']).resolve();current=a.build.resolve();chain=[]
+    ancestor=Path(parent['camera_family_build']['source_build']).resolve();current=a.build.resolve();chain=[];visited=set()
     while current!=ancestor:
+        assert current not in visited,'Cyclic camera-extension baseline chain';visited.add(current)
         p=current/'verification.json';record=json.loads(p.read_bytes())
         assert sha(record['frames_DLL'])==record['frames_DLL_sha256']
         for object_path,h in record['kept_objects_sha256'].items():assert sha(object_path)==h
         for object_path,h in record.get('replaced_objects_sha256',{}).items():assert sha(object_path)==h
         baseline=Path(record['baseline']);assert sha(baseline/'verification.json')==record['baseline_receipt_sha256']
-        chain.append(dict(build=str(current),receipt_sha256=sha(p)));current=baseline.resolve();assert len(chain)<10
+        chain.append(dict(build=str(current),receipt_sha256=sha(p)));current=baseline.resolve()
     assert sha(current/'verification.json')==parent['camera_family_build']['source_receipt_sha256']
     out=copy.deepcopy(parent);bundle=Path(proof['frames_DLL']).parent
     for k,v in parent.items():

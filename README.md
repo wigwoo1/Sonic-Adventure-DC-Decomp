@@ -4,15 +4,15 @@ Work in progress using the complete matching Japanese Dreamcast HDR-0001 v1.007
 source as the primary development base. **There is no playable native PC port yet.**
 Overall estimate: 10% of weighted milestones, not measured code coverage.
 
-Latest camera milestone (2026-12-03): the complete scheduled camera now links.
-Original line rendering passes93,736 checks/648 whole original calls. Actual
-camera factory/scheduler/heap runs73 steps, act change, water-tint draws and
-camera destruction in712 fixture checks, retaining original mode callbacks.
-A native tint-count correction prevents reading beyond its two line points.
-The same Frame passes dispatcher430/E1012711/Egg13882/Sky959/init530
-regressions. Real stage/player startup and playable gameplay remain unfinished.
-See the [scheduled camera report](outputs/sonic-adventure/JP_NATIVE_CAMERA_TASK.txt)
-and [preceding height-query report](outputs/sonic-adventure/JP_NATIVE_MODEL_HEIGHTS.txt).
+Latest world/camera milestone (2026-12-03): original world_remove and collision
+mesh invalidation pass10,990 checks/576 complete original calls, extending the
+existing world owner. The scheduled camera now safely removes its water
+fixture before freeing its real task owner, passing715 lifecycle checks.
+The initialized game passes121 ground/path/actor regression checks, plus
+line93736/dispatcher430/E1012711/Egg13882/Sky959/init530 regressions.
+Real stage/player startup and playable gameplay remain unfinished.
+See the [world cleanup report](outputs/sonic-adventure/JP_NATIVE_WORLD_REMOVE.txt)
+and [preceding scheduled camera report](outputs/sonic-adventure/JP_NATIVE_CAMERA_TASK.txt).
 Earlier implementation notes below retain their historical verification scope.
 
 The original Japanese matching build is verified. The isolated GCC baseline also
