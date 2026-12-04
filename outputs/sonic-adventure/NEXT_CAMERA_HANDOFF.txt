@@ -1,3 +1,31 @@
+Current native camera handoff (supersedes historical notes below)
+
+The complete camera-family candidate is now:
+work/sonic-adventure/jp-native-shooting-camera-v1/runtime-bundle.
+Its runtime-link.rsp is the full next-link recipe. Parent metadata is in
+jp-native-full-camera-parent-v1/build_verification.json; family objects are
+listed in jp-native-shooting-camera-v1/camera-family/verification.json.
+All five original overlay callback providers now resolve; no camera-family
+unresolved symbols remain. Do not resume from the earlier standalone DLLs.
+
+Scoped combined-build proofs pass: E101 2711 checks/512 steps, Egg Viper 13882
+checks/2304 steps plus shake checks, Sky Chase 959 checks/15 follow calls and
+220 swing steps, and the existing 530-check game_init suite. Whole-camera
+original-machine comparisons, real stage/player camera startup, production
+overlay reset/lifetimes and gameplay remain open. See
+JP_NATIVE_FULL_CAMERA_FAMILY.txt and analysis/jp_native_full_camera_verification.json.
+
+Next inspect the complete original src/camera/camera.c startup/task path
+(camera_create and the scheduled camera task) against existing Frame owners.
+Use real imported stage camera areas and the existing player/task ownership
+interfaces. Qualify central dispatch and cleanup; do not replace task logic
+with test-only callbacks or set a const shared-state binding.
+Keep all previous objects/proofs and the pinned source baselines. Overall
+goal remains approximately 10%; goal active. Sol High suits this integration;
+Luna Low suits routine documentation and publication.
+
+Historical handoff follows; its missing-provider counts are superseded.
+
 Next native camera-provider integration handoff
 
 Project milestone

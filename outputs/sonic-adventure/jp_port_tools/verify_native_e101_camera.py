@@ -72,7 +72,7 @@ def main():
         check(second[1]-first[1]==100.,'Follow camera follows player height')
         # The caller retains the boss point. Mutation is visible on next orbit
         # step, and ORBIT clears the blast-size setting before using it.
-        mode(6);blast(500.);step(None);snapshot=C.string_at(camera.value,84)
+        reset();start(C.byref(boss));mode(6);blast(500.);step(None);snapshot=C.string_at(camera.value,84)
         reset();start(C.byref(boss));mode(6);blast(0.);step(None)
         # Compare position/target only; unrelated camera-state sentinel bytes persist.
         check(C.string_at(camera.value+12,24)==snapshot[12:36],'Orbit ignores blast value cleared by original step')

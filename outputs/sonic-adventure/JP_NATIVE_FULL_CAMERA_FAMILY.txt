@@ -1,0 +1,107 @@
+Complete native camera-family link and scoped callback checks
+
+Status: PARTIALLY VERIFIED project milestone. Whole-project estimate remains
+about 10% on the documented weighted milestones. The Japanese matching and
+Dreamcast GCC source baselines are verified. Full native gameplay, English,
+display/texture settings, VMU minigame and later platforms remain unfinished.
+
+The original native camera mode family and its data tables now link without
+unresolved providers. The last five real overlay callbacks are present:
+Perfect Chaos, E-101 mkII, Egg Viper, and Sky Chase follow/swing. The final
+link retains the current Frame baseline and all earlier camera-family objects.
+No placeholders, force-unresolved option or duplicate state owner are added.
+This closes the camera-family linker frontier; it does not close the game's
+entire dependency graph or establish a complete working camera task.
+
+New source integration
+----------------------
+Egg Viper compiles all 35 bodies in modules/b_egm3/camera.c. Three original
+shared state declarations are selected from eggmobile3.c/egg_viper.c: the
+boss task pointer, next-phase flag and camera-ready flag. Both original flags
+remain available to the future boss task. The first compile exposed a benign
+original comma expression warning; its pinned spelling is retained with that
+warning disabled. The real linker then identified the camera-ready owner.
+
+Sky Chase compiles all eight bodies in modules/shooting/camera.c, including
+the setup and support entries. The original shooting_flight, shooting_path,
+shooting_path_count and shooting_path_index storage declarations are selected
+from shooting.c. Course pointers remain actual native pointers. Retail course
+data is not embedded in authored source or published artifacts. Live stage
+and tornado producers must supply valid paths and keep target work alive.
+
+Both complete units use the established native binary32 arithmetic and
+conversion services. Generated LLVM has no remaining ordinary FP operators
+from the checked arithmetic/comparison/conversion list. This does not prove
+that SHC decimal constants, FMAC choices or every camera result match retail.
+Source bytes are checked against pinned upstream
+25a3d3154dbe657325e97dbe8c5291086f6af5c0 before derivation. Function counts here
+are source inventories, not behavior-qualified routine totals.
+
+What passed on the combined Frame
+---------------------------------
+E-101: 2,711 scoped checks over 512 steps in all eight modes, with both wide
+settings. Player/boss input records, unrelated shared camera fields, supplied
+view and active matrix/stack behavior are checked. The earlier blast fixture
+now starts both cases from identical reset/start state. Its two old failed
+fixture versions remain private and preserved. No game-code change was needed.
+
+Egg Viper: 13,882 scoped checks over 2,304 phase steps and 28 shake checks.
+All 12 valid phase indices, both arena sides, fallen-player override and
+shared phase flags are exercised. Borrowed player/boss task/work and view
+inputs stay unchanged; flags remain Boolean and external state is restored.
+Shake height is checked without cumulative drift. These are direct native
+camera calls with diagnostic task records, not a running boss fight.
+
+Sky Chase: 959 scoped checks cover 15 follow calls and 220 swing steps.
+The callbacks are selected from the actual relocated mode table, and their
+addresses match the linked original providers. The test invokes those table
+callback addresses directly; the central camera dispatcher is not exercised.
+A synthetic 64-point path checks spacing, index wrap/clamp, original distance,
+roll and half-flight offset. Swing follows a borrowed work record that moves
+mid-swing, disables actual pad input, closes, turns and holds. Current matrix
+state and stack guards restore. No synthetic path is claimed to be retail.
+
+The existing complete original game_init suite passes 530 checks across 19
+startup/failure/shutdown cases using the user's private JP disc. Its expected
+process-failure case exits 73; the overall suite passes. This is regression
+coverage of the existing native initialization path, not stage/player gameplay.
+
+The previously published E-101 math proof remains unchanged: 53,850 checks
+across 17,496 whole original instruction calls for vector_unit and the finite
+angle lookup. It is separate from the native camera callback checks above.
+Check counts overlap in scope and are not code coverage or completion metrics.
+
+Reproduce and continue
+----------------------
+Use fresh output directories from the workspace root, with the pinned external
+source, existing native baseline/toolchain and the user's local JP inputs:
+
+1. build_native_egg_viper_camera.py --workspace . --family work/sonic-adventure/jp-native-e101-camera-v4/camera-family --output work/sonic-adventure/NEW_EGG_BUILD
+2. build_native_shooting_camera.py --workspace . --family work/sonic-adventure/NEW_EGG_BUILD/camera-family --output work/sonic-adventure/NEW_FULL_CAMERA_BUILD
+3. Run verify_native_e101_camera.py, verify_native_egg_viper_camera.py and
+   verify_native_shooting_camera.py, each with --workspace ., --build pointing
+   to NEW_FULL_CAMERA_BUILD and a fresh --output directory.
+4. prepare_native_camera_family_metadata.py --workspace . --build work/sonic-adventure/NEW_FULL_CAMERA_BUILD --output work/sonic-adventure/NEW_CAMERA_PARENT_METADATA
+5. verify_native_game_init.py --workspace . --build work/sonic-adventure/NEW_CAMERA_PARENT_METADATA --track YOUR_JP_TRACK03 --output work/sonic-adventure/NEW_CAMERA_INIT_PROOF
+
+Scripts are in outputs/sonic-adventure/jp_port_tools; invoke them with python -B.
+Current complete candidate: jp-native-shooting-camera-v1/runtime-bundle.
+Full-family metadata: jp-native-full-camera-parent-v1/build_verification.json.
+The exact next link recipe is the full candidate's runtime-link.rsp. Do not
+start the next integration from the earlier standalone E-101/Egg runtime DLLs.
+The family compile manifest is jp-native-shooting-camera-v1/camera-family.
+The public analysis index is jp_native_full_camera_verification.json.
+
+Remaining work
+---------------
+Qualify the real central camera task/dispatcher with stage camera resources
+and live player ownership, then connect it to stage/player/main-loop startup.
+Whole-mode original numerical comparisons, production overlay reset/lifetimes,
+actual camera motion on a rendered stage and gameplay remain open. No new
+camera gameplay screenshots or playable executable are produced by this task.
+
+All generated external code, combined game/SDK DLLs, private table includes,
+retail assets and captures remain private. Publish authored tools/docs and
+verification receipts only. Existing public archives remain incomplete research
+artifacts. Sol High suits the next stage/player camera integration; Luna Low
+is appropriate for routine documentation and publication.
