@@ -14,11 +14,10 @@ unless the verified baseline changes or an independent audit finds a problem.
 
 Native camera link state
 ------------------------
-The current native Frame camera-family audit has four unresolved, real provider
+The current native Frame camera-family audit has three unresolved, real provider
 symbols after the original shared boss_work pointer and Chaos camera provider
 were integrated into the compile/link checkpoint:
 
-* e101_r_camera_step — B_E101_R, 0x0c900000.
 * eggmobile3_camera_step — B_EGM3, 0x0c900160.
 * shooting_camera_follow — SHOOTING, 0x0c9001c0.
 * shooting_camera_swing — SHOOTING, 0x0c900414.
@@ -54,10 +53,14 @@ Recommended next steps
 4. Rerun the actual camera-family link audit without stubs, force-unresolved
    flags or changes to unrelated owners. Only then move to the next provider.
 
-The current provider candidate is jp-native-chaos-camera-v3/camera-family.
+The current provider candidate is jp-native-e101-camera-v4/camera-family.
+E-101's 14 bodies and its original game-math requirements now compile/link.
+Its two math providers pass whole original instruction comparison, but full
+camera numerical equivalence remains open. The native transition test is WIP;
+see JP_NATIVE_E101_CAMERA.txt and its saved next-attempt handoff for Sol Max.
 See JP_NATIVE_CHAOS_CAMERA.txt for the successful compile/link audit and its
-explicit runtime qualification limits. Next recover e101_r_camera_step's
-original provider closure; retain the Chaos qualification as pending until
+explicit runtime qualification limits. After the E101 fixture repair, recover
+eggmobile3_camera_step's provider closure; retain the Chaos qualification as pending until
 complete original-machine comparisons pass.
 
 The native game loop, real boss

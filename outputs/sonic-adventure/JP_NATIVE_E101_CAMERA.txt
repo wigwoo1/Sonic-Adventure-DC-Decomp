@@ -1,0 +1,61 @@
+E-101 mkII camera integration checkpoint
+
+Status: PARTIALLY VERIFIED. Whole-project estimate remains about 10%.
+Japanese matching/GCC baselines are established. Native gameplay, English,
+VMU features and later platforms remain unfinished. Goal active.
+
+The complete pinned modules/b_e101_r/camera.c (14 function bodies) now compiles
+with the existing native binary32 arithmetic/conversion services. FSCA uses
+the existing instruction value model. The missed integer compound coast
+update explicitly converts Angle to Float, multiplies and truncates to Angle.
+The generated LLVM passes the residual FP operator audit. Original private
+camera state is retained; all previous objects keep their recorded hashes.
+
+The original provider exposes two assembly math dependencies, vector_unit
+and angle_arc_tan2. Authored bounded value translations follow system/math.src
+using the established FIPR/FSRRA and scalar/conversion services. The angle
+table's 513 entries are generated locally from pinned upstream assembly and
+checked against the supplied Japanese executable. The original ratio-one
+path reads one adjacent halfword, a NOP value of 9; the native table retains
+that value explicitly to eliminate an out-of-bounds host read. Nonfinite angle
+inputs that produce an invalid index return INT32_MIN at a checked boundary;
+that repair is not claimed equivalent to the original undefined memory read.
+
+Math verification passed 53,850 scoped checks over 17,496 whole original
+instruction calls: 1,084 vector_unit and 16,412 angle_arc_tan2 calls. Both
+floating register banks, aliased vector input/output, complete guarded buffers,
+all angle-table intervals/octants and signed-zero cases are covered. Vector
+cases include exceptional bit patterns; angle equivalence is finite-only.
+The oracle executes original instructions without game-function hooks, using
+the established fixed single RZ/DN1 numerical model. It is not new console
+hardware evidence or a whole-camera equivalence result.
+
+The ordinary camera-family linker accepts E-101 and both math providers. Its
+remaining dependency list is now three real routines: eggmobile3_camera_step,
+shooting_camera_follow and shooting_camera_swing. A separate private Frame
+containing this provider links, without the other unfinished camera overlays.
+The full camera family still does not link. No stubs are added.
+
+Runtime camera qualification remains pending. A scoped native transition test
+reached every mode, but did not complete: the first fixture tried to replace
+the original const camera_state pointer, then a corrected fixture exposed an
+inconsistent initial heading in its blast-size comparison. The camera_state
+record must be used through its actual owner. The two blast comparisons must
+both reset/start from the same player/boss state. Failed outputs are preserved.
+No complete runtime pass, original whole-camera numerical comparison, live
+boss fight, new rendered capture or playable-PC result is claimed.
+Decimal constants and possible FMAC differences remain to be qualified.
+
+Reproduce using fresh private output directories from the workspace root:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_e101_camera.py --workspace . --family work/sonic-adventure/jp-native-chaos-camera-v3/camera-family --output work/sonic-adventure/NEW_E101_BUILD
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_e101_math.py --workspace . --build work/sonic-adventure/NEW_E101_BUILD --output work/sonic-adventure/NEW_E101_MATH_PROOF
+
+Current candidate: jp-native-e101-camera-v4/camera-family. Its math proof is
+jp-native-e101-math-verify-v1. The scoped camera transition verifier is WIP;
+do not treat it as a passing qualification. Use the private NEXT_ATTEMPT.txt
+in jp-native-e101-camera-verify-v3 before the next runtime attempt on Sol Max.
+
+Publish authored code/docs and JSON proof only. Generated external code, the
+combined game DLL, table include, retail inputs and images remain private.
+The public research archive remains incomplete and unplayable. Sol Max is
+recommended for the next diagnostic attempt under the two-attempt rule.
