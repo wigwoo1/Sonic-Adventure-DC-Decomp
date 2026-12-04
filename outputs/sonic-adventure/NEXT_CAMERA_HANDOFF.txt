@@ -1,5 +1,16 @@
 Current native camera handoff (supersedes historical notes below)
 
+Latest: camera_run_mode and its two original view-copy helpers now link.
+Current candidate: jp-native-camera-dispatcher-v1/runtime-bundle. Use its
+runtime-link.rsp, which retains all full-family objects plus the dispatcher.
+419 dispatcher checks and the 2711/13882/959 scoped callback regressions pass.
+See JP_NATIVE_CAMERA_DISPATCHER.txt. cam_edited has one exported original
+zeroed owner; future full editor integration must reuse it. Next integrate
+camera_create/camera_task_step, actual collision selection and task lifetime.
+The scheduled camera task and live stage/player startup remain unfinished.
+
+Earlier complete-family handoff follows; its baseline is preserved:
+
 The complete camera-family candidate is now:
 work/sonic-adventure/jp-native-shooting-camera-v1/runtime-bundle.
 Its runtime-link.rsp is the full next-link recipe. Parent metadata is in

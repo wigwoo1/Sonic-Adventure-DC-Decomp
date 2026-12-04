@@ -1,0 +1,61 @@
+Original camera mode dispatcher: scoped native qualification
+
+Status: PARTIALLY VERIFIED project milestone. Overall estimate about 10%.
+Japanese source baselines remain verified; native gameplay, English and later
+platforms are unfinished. The goal remains active.
+
+The original camera_run_mode body now links with the full native camera family.
+It copies the camera work, selects an override/collision/editor view, calls its
+actual configured mode function, routes through the real placement provider,
+and applies the original adjustment timing rules. The two genuine view-copy
+helpers, camera_view_from_collision and camera_step_editor, are included.
+
+All bodies come from pinned upstream 25a3d3154dbe657325e97dbe8c5291086f6af5c0.
+The dispatcher loses only its static linkage for access by future integration.
+The editor's original zeroed cam_edited record has one link-visible owner;
+future editor integration must reuse it. Three private const pointer aliases
+refer to the existing shared camera records; no state records are duplicated.
+Qualified placement/easing/math objects are retained unchanged. The new unit
+contains no ordinary host floating arithmetic from the audited operator list.
+
+Verification
+------------
+419 scoped checks pass, including 24 view/timing cases, all three actual
+placement routes and the null-mode early exit. Complete selected views and
+saved work bytes, the editor's retained distance/steps, initial camera position,
+adjust callback order/arguments and the 60/61-step wait boundary are checked.
+Fixture callbacks observe dispatcher behavior only in this test. No fixture
+callback is compiled into the production dispatcher or installed as a fallback.
+Placement routing is compared with the previously qualified native providers;
+this is not an additional original SH-4 comparison.
+
+The same updated Frame also passes the existing scoped E101 (2711), Egg Viper
+(13882) and Sky Chase (959) checks. All previous compiled objects retain hashes.
+Source/object/DLL and proof hashes are recorded. These are overlapping scoped
+assertions, not routine counts or measured whole-game coverage.
+
+The scheduled camera task, camera_create, live stage/player startup, the rest
+of the editor, whole-camera numerical equivalence and playable gameplay remain
+unfinished. No new rendered camera view or gameplay screenshot is produced.
+The previous initialization proof belongs to the preceding full-family DLL;
+it is preserved and is not reported as rerun on this dispatcher build.
+
+Reproduce with fresh output directories from the workspace root:
+python -B outputs/sonic-adventure/jp_port_tools/build_native_camera_dispatcher.py --workspace . --baseline work/sonic-adventure/jp-native-shooting-camera-v1 --output work/sonic-adventure/NEW_DISPATCH_BUILD
+python -B outputs/sonic-adventure/jp_port_tools/verify_native_camera_dispatcher.py --workspace . --build work/sonic-adventure/NEW_DISPATCH_BUILD --output work/sonic-adventure/NEW_DISPATCH_PROOF
+Run the existing E101/Egg/Sky camera verifiers against NEW_DISPATCH_BUILD too.
+
+Current private candidate: jp-native-camera-dispatcher-v1/runtime-bundle.
+Use its runtime-link.rsp as the next link recipe, preserving the dispatcher
+object and all full-family objects. Current dispatcher proof:
+jp-native-camera-dispatcher-verify-v2. Public evidence index:
+analysis/jp_native_camera_dispatcher_verification.json.
+
+Next integrate the actual camera_create/scheduled camera_task_step closure,
+using the real camera area loader and player/task ownership. The dispatcher
+is now available; retain the original collision selection and cleanup logic.
+Sol High is suitable for that integration. Luna Low suits routine publishing.
+
+Only authored tools, documentation and receipts are public. Generated external
+source, combined game/SDK DLLs, retail data and assets remain private. The
+existing public research build archive stays incomplete and unplayable.
