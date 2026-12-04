@@ -14,10 +14,10 @@ unless the verified baseline changes or an independent audit finds a problem.
 
 Native camera link state
 ------------------------
-The current native Frame camera-family audit has five unresolved, real provider
-symbols after the original shared boss_work pointer was integrated:
+The current native Frame camera-family audit has four unresolved, real provider
+symbols after the original shared boss_work pointer and Chaos camera provider
+were integrated into the compile/link checkpoint:
 
-* chaos7_camera_entry — B_CHAOS7, 0x0c9003a0.
 * e101_r_camera_step — B_E101_R, 0x0c900000.
 * eggmobile3_camera_step — B_EGM3, 0x0c900160.
 * shooting_camera_follow — SHOOTING, 0x0c9001c0.
@@ -30,7 +30,7 @@ Japanese matching build. Local decoded modules live under
 work/sonic-adventure/jp-camera-prs-recovery-v1; do not publish retail-derived
 module binaries or assets.
 
-First bounded integration target: chaos7_camera_entry. Its original body calls
+Completed compile/link checkpoint: chaos7_camera_entry. Its original body calls
 the private chaos7_camera_step helper in the same module source. That helper
 reads player_work[0], the shared boss_work pointer, camera_state,
 camera_boss_target_offset, and the boss module's chaos7_camera_back and
@@ -54,7 +54,13 @@ Recommended next steps
 4. Rerun the actual camera-family link audit without stubs, force-unresolved
    flags or changes to unrelated owners. Only then move to the next provider.
 
-No provider has been added by this handoff. The native game loop, real boss
+The current provider candidate is jp-native-chaos-camera-v3/camera-family.
+See JP_NATIVE_CHAOS_CAMERA.txt for the successful compile/link audit and its
+explicit runtime qualification limits. Next recover e101_r_camera_step's
+original provider closure; retain the Chaos qualification as pending until
+complete original-machine comparisons pass.
+
+The native game loop, real boss
 stages and playable PC build remain incomplete. Overall goal estimate remains
 about 10% on the existing weighted milestones: the Japanese source baseline is
 verified, while complete native gameplay and all later milestones remain open.

@@ -1,0 +1,51 @@
+Perfect Chaos camera provider: native compile and link checkpoint
+
+Status: PARTIALLY VERIFIED. Overall project estimate remains about 10%.
+The Japanese source baseline is verified. Native playability, English and
+later-platform milestones remain unfinished. The goal remains active.
+
+The pinned upstream modules/b_chaos7/camera.c supplies three original bodies:
+boss_distance_squared, chaos7_camera_step and chaos7_camera_entry. The entry
+is at 0x0c9003a0 in B_CHAOS7. The authored builder extracts these bodies and
+their two private distance settings, plus the original chaos7_camera_height
+and chaos7_camera_back declarations from fight.c. Source bytes are checked
+against upstream revision 25a3d3154dbe657325e97dbe8c5291086f6af5c0.
+
+The existing native binary32 value services handle scalar arithmetic and the
+float-to-angle conversion. The upstream single-precision hexadecimal
+ANGLE_PER_RADIAN definition replaces the legacy double expression, following
+the current camera-family adaptation. Generated LLVM contains no ordinary host
+floating arithmetic/comparison/conversion operators from the checked list.
+The imported atan2f and Ninja trig providers are accepted by the actual link.
+Their use does not itself establish whole-camera numerical equivalence.
+
+All native compilation/preprocessing/LLVM commands completed without
+diagnostics. Defined state and function symbols were checked against every
+existing Frame/camera object to reject duplicate providers. All retained object
+hashes and the baseline Frame DLL remain unchanged. The ordinary real linker
+audit resolves chaos7_camera_entry and retains exactly four missing providers:
+e101_r_camera_step, eggmobile3_camera_step, shooting_camera_follow and
+shooting_camera_swing. No placeholder or force-unresolved option is used.
+
+The complete camera family cannot yet link. No camera runtime test, original
+SH-4 call comparison, live Perfect Chaos gameplay or new visual capture was
+performed. Decimal constants, possible FMAC effects, math imports and complete
+caller-visible state need qualification before runtime acceptance. No gameplay
+FPS or playable PC claim follows from this checkpoint.
+
+Reproduce from the workspace root, using a fresh output directory:
+
+python -B outputs/sonic-adventure/jp_port_tools/build_native_chaos_camera.py --workspace . --family work/sonic-adventure/jp-native-camera-boss-work-v4/camera-family --output work/sonic-adventure/NEW_CHAOS_CAMERA_BUILD
+
+Current private candidate: work/sonic-adventure/jp-native-chaos-camera-v3.
+Its camera-family/verification.json carries the added provider into the next
+dependency audit. Public evidence is analysis/jp_native_chaos_camera_verification.json.
+The failed preliminary extraction attempts are preserved locally. The first
+identified the legacy double angle macro, the second an overly strict object
+census that did not account for linked runtime/import-library providers. The
+real linker confirmed those imports without any added math substitutes.
+
+Generated external game source, object files and retail module binaries stay
+private. Only the authored builder, documentation and evidence are published.
+Sol High is appropriate for the next overlay-provider integration. Luna Low
+can handle routine publication and documentation after the integration work.
