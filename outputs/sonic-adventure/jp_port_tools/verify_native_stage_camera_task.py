@@ -22,6 +22,15 @@ def main():
     b=json.loads((a.build/'verification.json').read_bytes());m=json.loads((a.parent/'build_verification.json').read_bytes())
     assert sha(b['frames_DLL'])==b['frames_DLL_sha256']
     for n,h in b['authored_source_sha256'].items():assert sha(r/n)==h,n
+    # Explicit absolute DLL loads can create a second Windows module instance.
+    # Initialize the same dependency bundle that the tested Frame imports.
+    bundle=Path(b['frames_DLL']).resolve().parent;runtime_dependencies={}
+    assert Path(m['frames_DLL']).resolve()==Path(b['frames_DLL']).resolve(),'Prepare camera-extension metadata for this build before testing'
+    for key in ('GDFS_DLL','read_queue_DLL','present_DLL'):
+        path=Path(m[key]).resolve()
+        assert path.parent==bundle,'Mixed runtime bundles: '+key
+        actual=sha(path);assert actual==m[key+'_sha256'],key
+        runtime_dependencies[key]=dict(path=str(path),sha256=actual)
     f=C.CDLL(b['frames_DLL']);fs=C.CDLL(m['GDFS_DLL']);queue=C.CDLL(m['read_queue_DLL']);clock=Clock(m['present_DLL'])
     def fn(n,result,*args):return bind(f,n,result,*args)
     labels=[];observations=[];failures=[]
@@ -62,8 +71,11 @@ def main():
         if ms:time.sleep(ms/1000)
         return 1
     check(clock.init(None,None,0)==0 and bind(clock.lib,'jp_wait_initialize',I,U,U,U,P,P)(60,1,8,C.cast(idle,P),None)==0,'Real wait/clock service starts')
-    check(bind(fs,'jp_gdfs_configure',I,C.c_wchar_p,U,U,U,U)(str(a.track.resolve()),45150,2352,1,5000)==0 and
-          bind(fs,'jp_gdfs_initialize',I,U,U)(24,1920)==0 and bind(fs,'gdFsChangeDir',I,C.c_char_p)(b'SONICADV')==0,'Real GDFS reads supplied JP track')
+    phase('configuring real GDFS')
+    check(bind(fs,'jp_gdfs_configure',I,C.c_wchar_p,U,U,U,U)(str(a.track.resolve()),45150,2352,1,5000)==0,'Real GDFS configures supplied JP track')
+    phase('initializing real GDFS')
+    check(bind(fs,'jp_gdfs_initialize',I,U,U)(24,1920)==0,'Real GDFS initializes supplied JP track')
+    check(bind(fs,'gdFsChangeDir',I,C.c_char_p)(b'SONICADV')==0,'Real GDFS selects SONICADV directory')
     check(bind(queue,'jp_read_queue_initialize',I)()==0,'Existing read queue initialized')
     phase('loading real stage')
     check(open_(1)==0,'Existing ten-file loader opens Emerald Coast')
@@ -138,6 +150,8 @@ def main():
         task_pool_and_work_allocation_failures_checked=True,creator_thread_and_generation_checked=True,
         typed_player_snapshot_used=True,full_player_lifecycle_integrated=False,stage_terrain_collision_or_rendering_tested=False,
         frames_DLL_sha256=b['frames_DLL_sha256'],verifier_sha256=sha(__file__),playable=False,overall_completion_percent=10)
+    result['runtime_dependencies']=runtime_dependencies
+    result['parent_metadata_sha256']=sha(a.parent/'build_verification.json')
     (d/'verification.json').write_text(json.dumps(result,indent=2)+'\n');phase('verified '+str(len(labels))+' checks')
 
 if __name__=='__main__':main()

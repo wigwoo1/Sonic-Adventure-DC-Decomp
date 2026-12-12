@@ -1,0 +1,43 @@
+Emerald Coast camera test | December 12, 2026
+
+PARTIALLY VERIFIED. The saved Windows test loaded Emerald Coast and reached
+camera initialization. Windows then reported an access violation during
+the second scheduled step, START. The camera did not reach normal operation.
+The exact native cause remains unknown.
+
+What changed
+------------
+The previous test loaded two copies each of the disc reader, read queue and
+presentation library from different build folders. The diagnostic recorded
+successful disc configuration, followed by initialization error 7 and
+source error -1. The test now checks the Frame library path, requires all
+three dependencies to share its folder and verifies their hashes. It also
+checks disc configuration, initialization and directory selection separately.
+
+The saved run used the existing jp-native-stage-camera-task-v2 build and
+the matching jp-native-stage-camera-task-parent-v1 metadata prepared by
+jp_port_tools/prepare_native_camera_extension_metadata.py. All 26 checks
+through INIT passed, including disc access, stage loading, allocation
+failures and duplicate camera protection. The player was a test fixture.
+The crash occurred at verify_native_stage_camera_task.py line 114. No
+successful runtime report was produced. Act switching, movement, thread
+checks and cleanup later in the test remain unverified in this run.
+
+Publication review
+------------------
+The Python verifier compiled. Eight checks exercised its library selection
+before loading native code. The correct configuration reached the first
+library load, which the review intercepted. A different Frame, three mixed
+library paths and three incorrect hashes were all rejected. The review
+checked the saved hashes and failure records without rerunning the game.
+
+See analysis/jp_native_stage_camera_start_20261212.json for the results,
+file hashes and failure boundary. The December 3 draft and its original
+evidence remain available in JP_NATIVE_STAGE_CAMERA_DRAFT.txt and
+analysis/jp_native_stage_camera_draft_verification.json.
+
+No native game code or public build changed. The last qualified combined
+runtime remains jp-native-world-remove-v5. The Japanese Dreamcast source
+baselines remain verified. Native gameplay, English integration and later
+platforms remain unfinished. Estimated overall completion is about 10%.
+The public prerelease contains incomplete research artifacts only.

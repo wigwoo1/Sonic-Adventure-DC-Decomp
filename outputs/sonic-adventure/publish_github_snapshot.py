@@ -157,12 +157,16 @@ line93736/dispatcher430/E1012711/Egg13882/Sky959/init530 regressions.
 Real stage/player startup and playable gameplay remain unfinished.
 See the [world cleanup report](outputs/sonic-adventure/JP_NATIVE_WORLD_REMOVE.txt)
 and [preceding scheduled camera report](outputs/sonic-adventure/JP_NATIVE_CAMERA_TASK.txt).
-Unverified drafts saved before the user paused development are also included:
-owned-camera/resource attachment builds compile, but the real-stage test stopped
-at disc-service initialization before camera execution. The player lifecycle
-still has three unresolved providers. No new runtime qualification is claimed;
-the development goal remains paused. See the
-[draft status and evidence](outputs/sonic-adventure/JP_NATIVE_STAGE_CAMERA_DRAFT.txt).
+
+**Stage camera test update (2026-12-12)**
+The test now checks that the camera and disc services use the same Windows
+libraries. The saved run loaded Emerald Coast and passed 26 checks through
+camera initialization. It crashed on the next camera step, before normal
+camera movement. The test uses a simulated player state. The [failure report
+and evidence](outputs/sonic-adventure/JP_NATIVE_STAGE_CAMERA_START_20261212.txt)
+follow the [December 3 draft](outputs/sonic-adventure/JP_NATIVE_STAGE_CAMERA_DRAFT.txt).
+The last verified runtime and the incomplete research builds are unchanged.
+
 Earlier implementation notes below retain their historical verification scope.
 
 The original Japanese matching build is verified. The isolated GCC baseline also
